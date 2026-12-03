@@ -1,0 +1,76 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const Pick = require('../pick');
+
+const holders = [{ owner: 'Bbb', amount: 300n }, { owner: 'Aaa', amount: 100n }, { owner: 'Ccc', amount: 600n }];
+const meta = { id: '2026-12-04', mint: 'MintAddress111', slot: 42, minRaw: '100' };
+
+test('the snapshot is written one way and reads back the same', () => {
+  const t = Pick.snapshotText(meta, holders);
+  assert.equal(t, 'collapse-snapshot v1\ndraw 2026-12-04\nmint MintAddress111\nslot 42\nmin 100\nholders 3\n\nAaa 100\nBbb 300\nCcc 600\n');
+  const p = Pick.parseSnapshot(t);
+  assert.deepEqual(p.holders.map((h) => h.owner), ['Aaa', 'Bbb', 'Ccc']);
+  assert.equal(p.meta.holders, '3');
+  assert.throws(() => Pick.parseSnapshot(t.replace('Bbb 300\nCcc', 'Ccc 300\nBbb')), /order/);
+  assert.throws(() => Pick.parseSnapshot(t.replace('holders 3', 'holders 4')), /count/);
+});
+
+test('same inputs, same winners; different randomness, different tickets', async () => {
+  const a = await Pick.pickWinners({ snapshotHash: 'ab', round: 7, randomnessHex: '00ff', holders, count: 2 });
+  const b = await Pick.pickWinners({ snapshotHash: 'ab', round: 7, randomnessHex: '00ff', holders, count: 2 });
+  assert.deepEqual(a, b);
+  assert.equal(a.length, 2);
+  assert.notEqual(a[0].owner, a[1].owner, 'a winner leaves the pool');
+  assert.equal(a[0].of, '1000');
+  const c = await Pick.pickWinners({ snapshotHash: 'ab', round: 8, randomnessHex: '00ff', holders, count: 1 });
+  assert.notEqual(c[0].ticket, a[0].ticket);
+});
+
+test('odds follow tokens held', async () => {
+  const wins = { Aaa: 0, Bbb: 0, Ccc: 0 };
+  for (let r = 0; r < 3000; r++) wins[(await Pick.pickWinners({ snapshotHash: 'h', round: r, randomnessHex: 'aa', holders, count: 1 }))[0].owner]++;
+  assert.ok(Math.abs(wins.Aaa / 3000 - 0.1) < 0.03, JSON.stringify(wins));
+  assert.ok(Math.abs(wins.Bbb / 3000 - 0.3) < 0.04, JSON.stringify(wins));
+  assert.ok(Math.abs(wins.Ccc / 3000 - 0.6) < 0.04, JSON.stringify(wins));
+});
+
+test('the ticket lands on the right holder', async () => {
+  const w = (await Pick.pickWinners({ snapshotHash: 'x', round: 1, randomnessHex: '01', holders, count: 1 }))[0];
+  const t = BigInt(w.ticket);
+  const expect = t < 100n ? 'Aaa' : t < 400n ? 'Bbb' : 'Ccc';
+  assert.equal(w.owner, expect);
+});
+
+const rule = { every: 30, perDay: 1000, max: 5 };
+
+test('v2 files carry each holder\'s hold weight and read back with tickets', () => {
+  const rows = [{ owner: 'Bbb', amount: 300n, weight: 48n * 300n }, { owner: 'Aaa', amount: 100n, weight: 0n }];
+  const t = Pick.snapshotText(Object.assign({ prev: '2026-12-04-1930', rule }, meta), rows);
+  assert.equal(t, 'collapse-snapshot v2\ndraw 2026-12-04\nmint MintAddress111\nslot 42\nmin 100\nprev 2026-12-04-1930\nrule hold every=30 perday=1000 max=5\nholders 2\n\nAaa 100 0\nBbb 300 14400\n');
+  const p = Pick.parseSnapshot(t);
+  assert.deepEqual(p.rule, rule);
+  assert.deepEqual(p.holders.map((h) => [h.owner, String(h.tickets)]), [['Aaa', '100'], ['Bbb', '600']], 'a day held doubles');
+  assert.throws(() => Pick.parseSnapshot(t.replace('perday=1000', 'perday=x')), /rule/);
+});
+
+test('hold time: +1x a day up to 5x; buys start fresh, sells keep their age, leaving resets', () => {
+  let w = 0n;
+  for (let i = 0; i < 48; i++) w = Pick.carry({ amount: 1000n, weight: w }, 1000n, 1, rule);
+  assert.equal(Pick.ticketsFor(1000n, w, rule), 2000n);
+  let long = 0n;
+  for (let i = 0; i < 48 * 9; i++) long = Pick.carry({ amount: 1000n, weight: long }, 1000n, 1, rule);
+  assert.equal(Pick.ticketsFor(1000n, long, rule), 5000n, 'capped at 5x');
+  assert.equal(long, Pick.weightCap(1000n, rule), 'weight stops growing at the cap');
+  assert.equal(Pick.multiplier(3000n, Pick.ticketsFor(3000n, Pick.carry({ amount: 1000n, weight: w }, 3000n, 1, rule), rule)), 1.34);
+  assert.equal(Pick.multiplier(500n, Pick.ticketsFor(500n, Pick.carry({ amount: 1000n, weight: w }, 500n, 1, rule), rule)), 2.02);
+  assert.equal(Pick.carry(null, 1000n, 1, rule), 0n);
+  assert.equal(Pick.carry({ amount: 1000n, weight: 0n }, 1000n, 3, rule), 3000n, 'three draws missed still count as three');
+});
+
+test('odds follow tickets, not just tokens', async () => {
+  const hs = [{ owner: 'Aaa', amount: 100n, tickets: 500n }, { owner: 'Bbb', amount: 500n, tickets: 500n }];
+  const wins = { Aaa: 0, Bbb: 0 };
+  for (let r = 0; r < 2000; r++) wins[(await Pick.pickWinners({ snapshotHash: 'h', round: r, randomnessHex: 'bb', holders: hs, count: 1 }))[0].owner]++;
+  assert.ok(Math.abs(wins.Aaa / 2000 - 0.5) < 0.05, JSON.stringify(wins));
+});

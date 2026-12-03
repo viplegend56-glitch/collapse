@@ -1,0 +1,11 @@
+{
+  "name": "collapse",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Holder draws every 30 minutes, picked by drand, the League of Entropy's public randomness beacon.",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "start": "node test/local.js",
+    "test": "node --test \"test/*.test.js\""
+  }
+}

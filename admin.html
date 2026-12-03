@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Dev · Collapse</title>
+<style>
+:root{--bg:#0A0A12;--ink:#ECEAF6;--muted:#8E8AA8;--line:rgba(236,234,246,.1);--violet:#9D8CFF;--amber:#FFB65C;--good:#7FE3B0;--bad:#FF7A85}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+main{width:min(1000px,100% - 32px);margin:40px auto}
+h1{font-size:28px;letter-spacing:-.02em;margin:0 0 6px}
+p{color:var(--muted);margin:0 0 20px}
+input,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#14141F;color:var(--ink);padding:9px 12px}
+button{cursor:pointer;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:22px}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:14px}
+.card h3{margin:0 0 6px;font-size:17px}
+.mono{font-family:'JetBrains Mono','DejaVu Sans Mono',monospace;font-size:13px;word-break:break-all}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.row input{flex:1;min-width:160px}
+#msg{min-height:22px;color:var(--amber)}
+.ok{color:var(--good)}.bad{color:var(--bad)}
+pre{white-space:pre-wrap;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Dev page</h1>
+  <p>Your key stays in this tab only. Nothing here moves money: you pay winners from the pot wallet yourself, then paste the transaction so the site can check it and show it.</p>
+  <div class="bar">
+    <input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="off" style="min-width:260px">
+    <button id="load">Load</button>
+    <button class="ghost" id="adv">Run due steps</button>
+    <button class="ghost" id="now">Extra draw now</button>
+  </div>
+  <div id="msg"></div>
+  <pre id="cfg"></pre>
+  <div id="draws"></div>
+</main>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var key = sessionStorage.getItem('collapse_admin') || '';
+  $('#key').value = key;
+  function call(body) {
+    key = $('#key').value.trim(); sessionStorage.setItem('collapse_admin', key);
+    return fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); });
+  }
+  function say(t, cls) { $('#msg').className = cls || ''; $('#msg').textContent = t; }
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  function render(j) {
+    var c = j.cfg;
+    $('#cfg').textContent = 'coin ' + (c.mint || 'NOT SET') + '\npot  ' + (c.pot || 'NOT SET') + '\nhelius ' + (j.helius ? 'set' : 'NOT SET') + ' · a draw every ' + c.drawEveryMin + ' min · min ' + c.minHold + ' · ' + c.prizePercent + '% of the pot · ' + c.winners + ' winner(s) · ' + c.exclude.length + ' excluded';
+    $('#draws').innerHTML = j.draws.map(function (d) {
+      var w = (d.winners || []).map(function (x, i) {
+        return '<div class="row"><span class="mono" style="flex:2">#' + (i + 1) + ' ' + esc(x.owner) + (x.paid ? ' <span class="ok">paid ' + (x.paid.lamports / 1e9).toFixed(4) + ' SOL</span>' : '') + '</span>' +
+          (x.paid ? '' : '<input placeholder="payout transaction signature" data-sig="' + i + '"><button data-pay="' + esc(d.id) + '" data-i="' + i + '">Record payout</button>') + '</div>';
+      }).join('');
+      var extra = d.status === 'drawn' ? '<div class="row"><input placeholder="prize per winner in SOL (can only go up)" data-prize-in="' + esc(d.id) + '"><button class="ghost" data-prize="' + esc(d.id) + '">Set prize</button></div>' : '';
+      var skip = d.status === 'committed' ? '<div class="row"><input placeholder="reason, shown on the site" data-skip-in="' + esc(d.id) + '"><button class="ghost" data-skip="' + esc(d.id) + '">Skip this draw</button></div>' : '';
+      return '<div class="card"><h3>' + esc(d.id) + ' · ' + esc(d.status) + '</h3><div class="mono">holders ' + d.holders + ' · after round ' + esc(d.afterRound) + ' · round ' + esc(d.round) + ' · prize ' + (d.prizeLamports ? (d.prizeLamports / 1e9).toFixed(4) + ' SOL' : '—') + (d.reason ? ' · ' + esc(d.reason) : '') + '</div>' + w + extra + skip + '</div>';
+    }).join('') || '<p>No draws yet.</p>';
+  }
+  function load() { say('Loading…'); return call({ action: 'status' }).then(function (j) { render(j); say(''); }).catch(function (e) { say(e.message, 'bad'); }); }
+  $('#load').onclick = load;
+  $('#adv').onclick = function () { say('Running…'); call({ action: 'advance' }).then(function (j) { say('Done. New snapshot: ' + (j.committed ? j.committed.id : 'none') + '. Drawn: ' + (j.drawn.join(', ') || 'none') + '.', 'ok'); load(); }).catch(function (e) { say(e.message, 'bad'); }); };
+  $('#now').onclick = function () { if (!confirm('Take a snapshot now as an extra draw? It is published and cannot be undone.')) return; say('Taking the snapshot…'); call({ action: 'draw' }).then(function (j) { say('Sealed ' + j.draw.id + '.', 'ok'); load(); }).catch(function (e) { say(e.message, 'bad'); }); };
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.dataset.pay) { var sig = t.parentNode.querySelector('[data-sig]').value.trim(); say('Checking the transaction on chain…'); call({ action: 'payout', id: t.dataset.pay, index: Number(t.dataset.i), sig: sig }).then(function () { say('Payout recorded.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
+    if (t.dataset.prize) { var v = document.querySelector('[data-prize-in="' + t.dataset.prize + '"]').value; call({ action: 'prize', id: t.dataset.prize, sol: v }).then(function () { say('Prize set.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
+    if (t.dataset.skip) { var r = document.querySelector('[data-skip-in="' + t.dataset.skip + '"]').value; if (!confirm('Skip ' + t.dataset.skip + '?')) return; call({ action: 'skip', id: t.dataset.skip, reason: r }).then(function () { say('Skipped.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
+  });
+  if (key) load();
+})();
+</script>
+</body>
+</html>

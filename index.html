@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collapse</title>
+<meta name="description" content="Collapse: every holder is in superposition until the draw collapses it to one. Every 30 minutes, one holder takes the whole pot. Hold more, hold longer, better odds.">
+<meta property="og:title" content="Collapse">
+<meta property="og:description" content="Every 30 minutes the wave collapses to one holder, who takes the whole pot.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231A0C4A'/%3E%3Cpath d='M6 7v18M26 7l4 9-4 9' stroke='%23C3B4FF' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M10.5 10v3a5.5 5.5 0 0 0 11 0v-3M16 7v18' stroke='%23FFB547' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: a quantum optics lab that runs a jackpot: exact, playful, almost no words
+   IDEA: Collapse. The holders are a wave function; every 30 minutes the draw observes it and
+         it collapses to one wallet. reset's grammar stays (pill nav, mono spec labels, hairline rows)
+   PICTURE: a measurement chamber: dot-matrix countdown, a 30-minute ruler, and a live wave packet built from
+            the real holder list that collapses to an amber spike on the winner; a spectrum of every holder
+   COLOUR and TYPE: 405 nm violet ground (the laser colour of entangled-photon labs), near-black instrument
+                    panels, lavender light, amber for the collapse; Archivo at normal width, JetBrains Mono for labels and data
+   LAYOUT: pill nav, hero (words left, chamber right), spec strip, last observation, measurements, odds,
+           the experiment; the check view is one column of steps */
+:root{color-scheme:dark;--bg:#1A0C4A;--panel:#0C0626;--panel2:#150B38;--ink:#F2EFFF;--ink2:#D6CEF7;--mut:#A99EDD;--faint:#7A6EB6;
+  --line:rgba(242,239,255,.12);--line2:rgba(242,239,255,.24);--violet:#8C72FF;--lav:#C3B4FF;--cyan:#5FD9FF;--amber:#FFB547;--mint:#74EDB9;--red:#FF7A85;
+  --sans:"Archivo","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:96px;-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--sans);font-variant-numeric:tabular-nums;overflow-x:clip}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 28px}
+.lbl{font:400 11.5px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.lbl.ink{color:var(--ink)}
+.sq{display:inline-block;width:7px;height:7px;background:var(--violet);margin-right:9px;vertical-align:1px}
+.sq.amber{background:var(--amber)}
+.mono{font-family:var(--mono)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:14px;z-index:30;padding:0 16px;margin-top:14px}
+.pill{max-width:1040px;margin:0 auto;height:58px;display:flex;align-items:center;gap:4px;padding:0 8px 0 16px;border-radius:999px;background:rgba(12,6,38,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 14px 40px -18px rgba(0,0,0,.6)}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;text-decoration:none;font:700 19px/1 var(--sans);letter-spacing:-.02em}
+.brand svg{width:30px;height:30px;flex:none}
+.ket .psi{transform-origin:16px 16px;transition:transform .8s cubic-bezier(.6,0,.2,1)}
+.brand:hover .ket .psi{transform:rotateY(180deg)}
+.pill nav{display:flex;gap:2px}
+.pill nav a{padding:8px 13px;border-radius:999px;text-decoration:none;font-weight:500;font-size:14.5px;color:var(--ink2);white-space:nowrap}
+.pill nav a:hover{color:var(--ink);background:rgba(242,239,255,.07)}
+.ico{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line2);text-decoration:none;margin-left:6px;flex:none;font:600 15px/1 var(--sans)}
+.ca-btn{height:42px;padding:0 18px;border-radius:999px;border:1px solid var(--amber);background:var(--amber);color:#1A0C02;font:600 14px/1 var(--sans);cursor:pointer;white-space:nowrap;margin-left:6px}
+.ca-btn[aria-disabled=true]{background:transparent;color:var(--mut);border-color:var(--line2);cursor:default}
+</style>
+<header class="top">
+  <div class="pill">
+    <a class="brand" href="#" aria-label="Collapse, home">
+      <svg class="ket" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7v18M26 7l4 9-4 9" stroke="#C3B4FF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g class="psi"><path d="M10.5 10v3a5.5 5.5 0 0 0 11 0v-3M16 7v18" stroke="#FFB547" stroke-width="2.2" fill="none" stroke-linecap="round"/></g></svg>
+      <span>Collapse</span>
+    </a>
+    <nav aria-label="Main"><a href="#draws">Measurements</a><a class="opt" href="#odds">Odds</a><a class="opt" href="#how">Experiment</a><a href="#check">Check</a></nav>
+    <a class="ico" id="xLink" href="#" hidden target="_blank" rel="noopener" aria-label="Collapse on X">X</a>
+    <button class="ca-btn" id="caBtn" type="button" aria-disabled="true">CA soon</button>
+  </div>
+</header>
+
+<main id="home" class="wrap">
+<style>
+.hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:40px;align-items:center;padding:44px 0 8px}
+.hero::before{content:"";position:absolute;inset:-90px -28px -50px 30%;z-index:-1;pointer-events:none;
+  background:repeating-linear-gradient(90deg,rgba(195,180,255,0) 0,rgba(195,180,255,.14) 9px,rgba(195,180,255,0) 18px);
+  -webkit-mask-image:radial-gradient(ellipse 60% 70% at 55% 50%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 60% 70% at 55% 50%,#000 20%,transparent 75%)}
+.crumb{display:flex;gap:8px;flex-wrap:wrap}
+.hero h1{margin:16px 0 0;font:800 clamp(56px,7.4vw,108px)/.95 var(--sans);letter-spacing:-.045em}
+.hero h1 span{display:block;position:relative;width:fit-content}
+.hero h1 span::before,.hero h1 span::after{content:attr(data-t);position:absolute;left:0;top:0;pointer-events:none;mix-blend-mode:screen;opacity:0;transition:opacity .35s,transform .35s}
+.hero h1 span::before{color:var(--violet)}
+.hero h1 span::after{color:var(--amber)}
+.hero h1:hover span::before{opacity:.6;transform:translate(-3px,-1px)}
+.hero h1:hover span::after{opacity:.6;transform:translate(3px,1px)}
+.hero h1.sup span{animation:supT 1.6s both}
+.hero h1.sup span::before{animation:supA 1.6s cubic-bezier(.2,.8,.2,1) both}
+.hero h1.sup span::after{animation:supB 1.6s cubic-bezier(.2,.8,.2,1) both}
+.hero h1.sup span:nth-child(2),.hero h1.sup span:nth-child(2)::before,.hero h1.sup span:nth-child(2)::after{animation-delay:.16s}
+@keyframes supT{0%,50%{color:transparent}100%{color:var(--ink)}}
+@keyframes supA{0%{opacity:1;transform:translate(-20px,-6px)}65%{opacity:.8;transform:translate(-2px,0)}100%{opacity:0;transform:none}}
+@keyframes supB{0%{opacity:1;transform:translate(20px,6px)}65%{opacity:.8;transform:translate(2px,0)}100%{opacity:0;transform:none}}
+.sub{margin:20px 0 0;font:400 18px/1.55 var(--sans);color:var(--ink2);max-width:36ch;text-wrap:pretty}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 20px;border-radius:4px;border:1px solid var(--line2);font:400 12px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;text-decoration:none;white-space:nowrap}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.main:hover{background:#fff}
+.btn.line:hover{background:rgba(242,239,255,.07)}
+.coin{display:inline-flex;align-items:center;gap:12px;margin-top:18px;padding:7px 7px 7px 8px;border-radius:999px;background:rgba(12,6,38,.6);border:1px solid var(--line);flex-wrap:wrap;max-width:100%}
+.coin .ic{width:36px;height:36px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.coin .ic svg{width:22px;height:22px}
+.coin .t b{display:block;font-weight:600;font-size:15px;line-height:1.2}
+.coin .t small{display:block;font-size:12.5px;color:var(--mut)}
+.coin code{font:400 12px var(--mono);color:var(--ink2);padding:0 4px 0 12px;border-left:1px solid var(--line)}
+.chip{display:inline-flex;align-items:center;height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line2);font-weight:500;font-size:13px;text-decoration:none;cursor:pointer;background:none}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-disabled=true]{opacity:.45;cursor:default;pointer-events:none}
+.twin,.twin-me{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .3s;z-index:6}
+.twin{background:var(--amber);box-shadow:0 0 16px 2px rgba(255,181,71,.7)}
+.twin-me{background:var(--violet);box-shadow:0 0 16px 2px rgba(140,114,255,.8)}
+.link{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;overflow:visible}
+.link line{stroke:var(--lav);stroke-width:1;stroke-dasharray:2 6;opacity:0;transition:opacity .3s}
+.chamber{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px 24px 20px;box-shadow:0 40px 90px -40px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05)}
+.bl{display:flex;justify-content:space-between;align-items:baseline;gap:14px;font:400 11.5px/1.35 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);white-space:nowrap}
+.bl b{font-weight:400;color:var(--amber)}
+.bl .k{color:var(--lav);text-transform:none;letter-spacing:0;font-size:13px}
+.bl span{overflow:hidden;text-overflow:ellipsis}
+.clk{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:16px}
+.clock{position:relative;font:700 clamp(56px,6.6vw,88px)/.9 var(--sans);letter-spacing:-.03em;white-space:nowrap}
+.clock span{display:block}
+.clock .on{color:var(--ink);text-shadow:0 0 26px rgba(140,114,255,.6)}
+.clk .lbl{text-align:right;padding-bottom:8px}
+.clk .lbl b{display:block;margin-top:6px;font:500 13px var(--mono);color:var(--ink);letter-spacing:0;text-transform:none}
+.ruler{position:relative;height:14px;margin-top:16px;border-right:1px solid var(--line2);
+  background:repeating-linear-gradient(90deg,var(--line2) 0 1px,transparent 1px 3.3333%) 0 100%/100% 7px no-repeat,repeating-linear-gradient(90deg,var(--mut) 0 1px,transparent 1px 16.6667%) 0 100%/100% 14px no-repeat}
+.rl-fill{position:absolute;left:0;bottom:0;height:2px;width:0;background:linear-gradient(90deg,var(--violet),var(--lav))}
+.rl-mark{position:absolute;bottom:-3px;left:0;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px rgba(255,181,71,.8)}
+.rl-lbl{display:flex;justify-content:space-between;margin-top:6px;font-size:10.5px;color:var(--faint)}
+.wave{position:relative;margin:14px -8px 0}
+.wave canvas{display:block;width:100%;height:190px;cursor:crosshair}
+.wtip{position:absolute;top:6px;z-index:3;padding:7px 10px;background:rgba(12,6,38,.92);border:1px solid var(--line);color:var(--ink);border-radius:6px;font:400 12px/1.45 var(--mono);white-space:nowrap;pointer-events:none;transform:translateX(-50%)}
+.chamber .foot-row{margin-top:10px}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:44px;padding-top:18px;border-top:1px solid var(--line)}
+.strip b{display:block;margin-top:7px;font-weight:600;font-size:16px;}
+@media (max-width:980px){.hero{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:30px}.hero::before{inset:30% -18px 0 -18px}.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.chamber{padding:18px 16px 16px;border-radius:18px}.wave canvas{height:150px}.clk .lbl{display:none}.hs{display:none}}
+</style>
+  <section class="hero" id="hero">
+    <div>
+      <div class="crumb lbl"><span>$COLLAPSE</span><span>/</span><span>Solana</span><span>/</span><span data-every>Every 30 min</span></div>
+      <h1 class="sup"><span data-t="Collapse.">Collapse.</span></h1>
+      <p class="sub" id="heroSub">Every 30 minutes, one holder takes the pot.</p>
+      <div class="btns"><a class="btn main" href="#last">See the last collapse</a><a class="btn line" href="#check">Check a draw</a></div>
+      <div class="coin">
+        <span class="ic"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7v18M26 7l4 9-4 9" stroke="#C3B4FF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 10v3a5.5 5.5 0 0 0 11 0v-3M16 7v18" stroke="#FFB547" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></span>
+        <span class="t"><b>$COLLAPSE</b><small>the coin</small></span>
+        <code id="caText">CA soon</code>
+        <button class="chip" id="copyCa" type="button" aria-disabled="true">Copy CA</button>
+        <a class="chip" id="chart" href="#" aria-disabled="true" target="_blank" rel="noopener">Chart</a>
+      </div>
+    </div>
+    <div class="chamber" id="chamber">
+      <div class="bl"><span><span class="k">|ψ⟩</span> <span id="psiN">—</span> <span class="hs">holders </span>in superposition</span><b id="bPot">Pot —</b></div>
+      <div class="clk">
+        <div class="clock" aria-label="Time to the next measurement"><span class="on" id="clock">--:--</span></div>
+        <div class="lbl" id="clkLbl">Next measurement<b id="clkAt">—</b></div>
+      </div>
+      <div class="ruler" aria-hidden="true"><div class="rl-fill" id="rlFill"></div><div class="rl-mark" id="rlMark"></div></div>
+      <div class="rl-lbl lbl" aria-hidden="true"><span>00</span><span id="rl10">10</span><span id="rl20">20</span><span id="rl30">30</span></div>
+      <div class="wave" id="waveBox"><canvas id="wave" role="img" aria-label="The holders as a wave function: taller where more tokens are held"></canvas><div class="wtip" id="waveTip" hidden></div></div>
+      <div class="bl foot-row"><span id="bState">Last collapse —</span><b id="bRight"></b></div>
+    </div>
+  </section>
+
+  <div class="strip">
+    <div><span class="lbl">Observed</span><b data-every>Every 30 min</b></div>
+    <div><span class="lbl">Your odds</span><b>Tokens × time held</b></div>
+    <div><span class="lbl">Prize</span><b id="sPrize">The whole pot</b></div>
+    <div><span class="lbl">Entry</span><b id="sMin">100K+ held</b></div>
+  </div>
+
+<style>
+.sec{margin-top:76px}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-top:18px;border-top:1px solid var(--line)}
+.sec-h h2{margin:0}
+.sec-h a{text-decoration:none}
+.sec-h a:hover{color:var(--ink)}
+.empty{margin-top:24px;padding:36px 20px;border:1px dashed var(--line2);border-radius:10px;text-align:center;font:400 15px/1.6 var(--sans);color:var(--mut)}
+.last{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.7fr) minmax(0,.7fr);gap:24px;margin-top:26px;align-items:end}
+.last .v{margin-top:8px}
+.addr{font:500 clamp(13px,1.4vw,17px)/1.45 var(--mono);word-break:break-all;color:var(--amber)}
+.won{font:800 clamp(30px,3.4vw,44px)/1 var(--sans);letter-spacing:-.02em;white-space:nowrap}
+.won small{font-size:.42em;font-weight:600;color:var(--mut);letter-spacing:0;margin-left:6px}
+.spec-box{position:relative;margin-top:44px;padding:18px 18px 14px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.tape{position:relative}
+.tape canvas{display:block;width:100%;height:68px;cursor:crosshair}
+.needle{position:absolute;top:-10px;bottom:-10px;left:var(--x);width:2px;margin-left:-1px;background:var(--ink);box-shadow:0 0 10px rgba(255,255,255,.7);pointer-events:none}
+.needle.go{animation:sweep 1.8s cubic-bezier(.3,.7,.2,1) both}
+@keyframes sweep{0%{left:0}28%{left:97%}52%{left:9%}74%{left:min(97%,calc(var(--x) + 7%))}100%{left:var(--x)}}
+.needle span{position:absolute;top:-28px;left:0;transform:translateX(-50%);white-space:nowrap;font:400 11.5px/1 var(--mono);color:var(--ink);background:var(--panel);padding:3px 6px;border-radius:3px}
+.needle.r span{transform:translateX(-100%)}
+.needle.l span{transform:none}
+.tip{position:absolute;top:84px;z-index:3;padding:8px 10px;background:var(--bg);border:1px solid var(--line2);color:var(--ink);border-radius:6px;font:400 12px/1.5 var(--mono);white-space:nowrap;pointer-events:none;transform:translateX(-50%)}
+.axis{display:flex;justify-content:space-between;margin-top:14px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px}
+.facts b{display:block;margin-top:6px;font:500 15px/1.3 var(--mono)}
+.tbl{width:100%;border-collapse:collapse;margin-top:18px;font-variant-numeric:tabular-nums}
+.tbl th{padding:0 10px 12px;text-align:left;font:400 11.5px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);border-bottom:1px solid var(--line2);white-space:nowrap}
+.tbl td{padding:15px 10px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle;white-space:nowrap}
+.tbl tbody tr:hover td{background:rgba(242,239,255,.04)}
+.tbl .r{text-align:right}
+.tbl .t b{font-weight:700;font-size:16px;}
+.tbl .t small{margin-left:8px;color:var(--mut);font-size:12.5px}
+.tbl .mono{font-size:13px}
+.tbl a{color:var(--lav);text-decoration:none;font:400 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.tbl a:hover{color:var(--ink)}
+.mut{color:var(--mut)}
+.pl{display:inline-flex;align-items:center;gap:6px;font:400 11px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;padding:5px 8px;border-radius:3px;background:rgba(116,237,185,.12);color:var(--mint);white-space:nowrap}
+.pl::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pl.wait{background:rgba(255,181,71,.13);color:var(--amber)}
+.pl.live{background:rgba(195,180,255,.13);color:var(--lav)}
+.pl.off{background:rgba(169,158,221,.12);color:var(--mut)}
+@media (max-width:980px){.last{grid-template-columns:repeat(2,minmax(0,1fr))}.last>div:first-child{grid-column:1/-1}.hide-m{display:none}}
+@media (max-width:640px){.spec-box .bl span+span{display:none}.hide-s{display:none}.tbl td,.tbl th{padding-left:6px;padding-right:6px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.tape canvas{height:54px}.spec-box{padding:14px 12px 10px}}
+</style>
+  <section class="sec" id="last" aria-labelledby="hLast">
+    <div class="sec-h"><h2 class="lbl ink" id="hLast"><span class="sq amber"></span>Last observation</h2><a class="lbl" id="lastCheck" href="#check" hidden>Re-run it</a></div>
+    <div id="lastBody"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="sec" id="draws" aria-labelledby="hDraws">
+    <div class="sec-h"><h2 class="lbl ink" id="hDraws"><span class="sq"></span>Measurements</h2><span class="lbl">Times in UTC</span></div>
+    <div id="drawsBody"></div>
+  </section>
+
+<style>
+.odds{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:26px;align-items:stretch}
+.odds label{display:block;margin-bottom:10px}
+.field{width:100%;height:56px;padding:0 16px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);font:400 16px var(--mono)}
+.field::placeholder{color:var(--faint)}
+.field:focus{border-color:var(--lav);outline:none;box-shadow:0 0 0 3px rgba(140,114,255,.3)}
+.range{display:block;width:100%;height:28px;margin:22px 0 0;accent-color:var(--amber)}
+.rl2{display:flex;justify-content:space-between;margin-top:4px}
+.hold{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px}
+.hold b{font:500 14px var(--mono);color:var(--amber)}
+.hold+.range{margin-top:8px}
+.onote{margin:18px 0 0;font:400 15px/1.55 var(--sans);color:var(--ink2);min-height:3.2em}
+.readout{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 24px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-height:250px}
+.ob{font:700 clamp(44px,5.4vw,72px)/1 var(--sans);letter-spacing:-.03em;color:var(--ink);text-shadow:0 0 24px rgba(140,114,255,.55);white-space:nowrap}
+.ob small{font:400 13px var(--mono);color:var(--mut);margin-right:12px;text-shadow:none;letter-spacing:.04em;text-transform:uppercase}
+.orows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.orows b{display:block;margin-top:6px;font:500 15px var(--mono);color:var(--ink);white-space:nowrap}
+.big{margin:30px 0 0;font:800 clamp(34px,4.4vw,58px)/1 var(--sans);letter-spacing:-.035em}
+.spec{margin-top:28px;border-top:1px solid var(--line2)}
+.spec-row{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;padding:26px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.spec-row .v{font:700 clamp(26px,3vw,38px)/1.05 var(--sans);letter-spacing:-.02em}
+.spec-row .v small{display:block;margin-top:10px;font:400 15px/1.55 var(--sans);color:var(--mut);letter-spacing:0}
+.spec-row .sym{font:400 22px/1 var(--mono);color:var(--lav);margin-right:10px;text-transform:none}
+.formula{margin-top:24px;padding:18px 20px;border:1px dashed var(--line2);border-radius:8px;font:400 13px/1.7 var(--mono);color:var(--ink2);overflow-x:auto;white-space:nowrap}
+.formula b{color:var(--amber);font-weight:400}
+@media (max-width:980px){.odds{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.spec-row{grid-template-columns:minmax(0,1fr);gap:10px}.readout{min-height:0}}
+</style>
+  <section class="sec" id="odds" aria-labelledby="hOdds">
+    <div class="sec-h"><h2 class="lbl ink" id="hOdds"><span class="sq"></span>Your odds</h2><span class="lbl" id="oddsBasis"></span></div>
+    <div class="odds">
+      <div>
+        <label class="lbl" for="oddsIn">Wallet or amount</label>
+        <input class="field" id="oddsIn" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a wallet, or type 2,500,000">
+        <input class="range" id="oddsRange" type="range" min="0" max="1000" value="400" aria-label="Tokens held">
+        <div class="rl2 lbl"><span>100K</span><span>100M</span></div>
+        <div class="hold"><label class="lbl" for="oddsHold">Held for</label><b id="holdVal">1 day, 2.0×</b></div>
+        <input class="range" id="oddsHold" type="range" min="0" max="1000" value="250" aria-label="Days held">
+        <div class="rl2 lbl"><span>Just bought, 1×</span><span id="holdMaxLbl">4 days+, 5×</span></div>
+        <p class="onote" id="oddsNote"></p>
+      </div>
+      <div class="readout" aria-live="polite">
+        <div class="bl"><span>|amplitude|² each draw</span><b id="oddsTag"></b></div>
+        <div class="ob" id="oddsBig">—</div>
+        <div class="orows">
+          <div><span class="lbl">Hold bonus</span><b id="oddsMult">—</b></div>
+          <div><span class="lbl">Per day</span><b id="oddsDay">—</b></div>
+          <div><span class="lbl">Avg wait</span><b id="oddsWait">—</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="how" aria-labelledby="hHow">
+    <div class="sec-h"><h2 class="lbl ink" id="hHow"><span class="sq"></span>The experiment</h2></div>
+    <h3 class="big">Nobody picks.<br>Not even us.</h3>
+    <div class="spec">
+      <div class="spec-row"><div class="lbl ink"><span class="sym">ψ</span>Superposition</div><div class="v">Hold more, hold longer.<small id="hSeal">Tickets = tokens × hold bonus. Every token earns +1× per day held, up to 5×. New buys start at 1×. Drop under 100K and it resets.</small></div></div>
+      <div class="spec-row"><div class="lbl ink"><span class="sym">⟨ψ|</span>Measurement</div><div class="v">The list locks, then drand rolls.<small id="hMeasure">At :00 and :30. The roll lands 30 seconds after the lock, from the League of Entropy’s public beacon.</small></div></div>
+      <div class="spec-row"><div class="lbl ink"><span class="sym">|1⟩</span>Collapse</div><div class="v">One ticket survives.<small id="hWin">The whole pot, paid on chain.</small></div></div>
+    </div>
+    <div class="formula"><b>collapse(ψ)</b> = SHA-256( fingerprint | drand round | randomness | 0 ) mod tickets</div>
+  </section>
+</main>
+
+<style>
+.check{padding-top:28px}
+.back{display:inline-flex;align-items:center;min-height:40px;text-decoration:none}
+.back:hover{color:var(--ink)}
+.check .crumb{margin-top:10px}
+.check h1{margin:14px 0 0;font:800 clamp(40px,6vw,76px)/.95 var(--sans);letter-spacing:-.03em}
+.picks{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
+.picks a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;text-decoration:none;font:400 12px var(--mono)}
+.picks a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.steps{list-style:none;margin:30px 0 0;padding:0;border-top:1px solid var(--line2)}
+.stp{display:grid;grid-template-columns:44px minmax(0,1fr);gap:18px;padding:24px 0;border-bottom:1px solid var(--line)}
+.st{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 15px/1 var(--sans);background:rgba(169,158,221,.14);color:var(--mut)}
+.st.ok{background:rgba(116,237,185,.14);color:var(--mint)}
+.st.no{background:rgba(255,122,133,.15);color:var(--red)}
+.st.wait{background:rgba(255,181,71,.14);color:var(--amber)}
+.stp h3{margin:4px 0 0;font:700 20px/1.25 var(--sans);letter-spacing:-.01em}
+.stp .d{margin-top:6px;font:400 15px/1.6 var(--sans);color:var(--ink2)}
+.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 16px;margin-top:12px;font:400 12.5px/1.55 var(--mono)}
+.kv>span:nth-child(odd){color:var(--mut);text-transform:uppercase;font-size:11px;letter-spacing:.06em;padding-top:1px}
+.kv>span:nth-child(even){overflow-wrap:anywhere;color:var(--ink)}
+.kv a{color:var(--lav)}
+.copy{font:400 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--lav);background:none;border:0;padding:0;min-height:30px;cursor:pointer}
+summary{cursor:pointer;font:400 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);min-height:30px;display:flex;align-items:center}
+pre{margin:8px 0 0;max-height:280px;overflow:auto;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font:400 12.5px/1.6 var(--mono)}
+.fr{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 18px}
+.fr details[open]{flex-basis:100%}
+.mt{position:relative;margin-top:16px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.mini{display:block;width:100%;height:40px}
+.mt .needle{top:4px;bottom:4px}
+.foot{margin-top:96px;border-top:1px solid var(--line);padding:26px 0 44px}
+.foot .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.foot .brand{margin-right:0;font-size:16px}
+.foot .lbl a{color:var(--ink)}
+@media (max-width:640px){.wrap{padding:0 18px}.pill{padding:0 6px 0 12px}.pill nav{display:none}.coin code{display:none}.kv{grid-template-columns:minmax(0,1fr)}.stp{grid-template-columns:36px minmax(0,1fr);gap:12px}.sec{margin-top:56px}.formula{white-space:normal;overflow-wrap:anywhere}}
+@media (max-width:980px){.pill nav .opt{display:none}}
+</style>
+<main id="check" class="wrap check" hidden>
+  <a class="lbl back" href="#draws">All measurements</a>
+  <div class="crumb lbl"><span>Re-run</span><span>/</span><span id="cDate">—</span><span>/</span><span>UTC</span></div>
+  <h1 id="cTitle">Check a draw.</h1>
+  <p class="sub" id="cSub">Your browser repeats the measurement.</p>
+  <div class="picks" id="cPicks"></div>
+  <ol class="steps" id="cSteps"></ol>
+  <div class="formula"><b>collapse(ψ)</b> = ticket(k) = SHA-256( fingerprint | drand round | randomness | k ) mod tickets</div>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <a class="brand" href="#"><svg class="ket" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7v18M26 7l4 9-4 9" stroke="#C3B4FF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g class="psi"><path d="M10.5 10v3a5.5 5.5 0 0 0 11 0v-3M16 7v18" stroke="#FFB547" stroke-width="2.2" fill="none" stroke-linecap="round"/></g></svg><span>Collapse</span></a>
+  <span class="lbl">Randomness: <a href="https://drand.love" target="_blank" rel="noopener">drand</a>, the League of Entropy’s public beacon. Not affiliated.</span>
+</div></footer>
+
+<script src="/pick.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
