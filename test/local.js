@@ -58,7 +58,7 @@ if (FAKE) {
 
 const ROUTES = {};
 for (const f of fs.readdirSync(path.join(ROOT, 'api'))) ROUTES['/api/' + f.replace(/\.js$/, '')] = require(path.join(ROOT, 'api', f));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff' };
 const PAGES = new Set(['index.html', 'admin.html', 'app.js', 'pick.js']);
 
 async function handle(req, res) {
@@ -72,7 +72,8 @@ async function handle(req, res) {
   }
   let p = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
   if (!path.extname(p)) p += '.html';
-  if (!PAGES.has(p)) { res.statusCode = 404; return res.end('not found'); }
+  const font = /^fonts\/[a-z0-9-]+\.woff$/.test(p) && fs.existsSync(path.join(ROOT, p));
+  if (!PAGES.has(p) && !font) { res.statusCode = 404; return res.end('not found'); }
   res.setHeader('content-type', TYPES[path.extname(p)] || 'text/plain');
   res.end(fs.readFileSync(path.join(ROOT, p)));
 }

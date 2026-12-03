@@ -30,6 +30,11 @@ The site is themed around quantum collapse, but the randomness is drand, and the
 
 ## Put it online (Vercel)
 
+The draws run in Vercel functions (`api/`). GitHub Pages and other static hosts only serve the files:
+there `/api/state` answers 404, and the page stays in its before-launch state with no clock, pot or
+draws. If your domain points at GitHub Pages, move it to the Vercel project (Vercel, Settings,
+Domains) and turn Pages off.
+
 1. Upload this folder to a new GitHub repository and import it in Vercel (no build settings).
 2. Vercel, Storage: add **Upstash Redis** and connect it to the project. It adds
    `KV_REST_API_URL` and `KV_REST_API_TOKEN` by itself.
@@ -81,6 +86,13 @@ that is up to 48 payouts a day.
   need pay-as-you-go.
 - Storage: holder lists are gzipped and expire after `SNAPSHOT_DAYS`.
 - Helius: one holder read per draw (paged), plus balance reads for the pot.
+
+## The page
+
+`index.html` (markup and styles) and `app.js` (everything that moves). The type is Latin Modern,
+the Computer Modern of physics papers, subset into `fonts/` so nothing loads from a font service
+(GUST Font License, renamed as it asks; see `fonts/README.txt`). With no API it shows the rules and
+the before-launch state; it never shows a number it doesn't have.
 
 ## Run it on your computer
 

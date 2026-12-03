@@ -1,11 +1,13 @@
-/* Collapse: the page. Reads /api/state, runs the
-   measurement chamber (countdown, 30-minute ruler, the holders as a wave packet that collapses
-   onto each winner), draws the last draw's spectrum, lists the draws, works out odds, and
-   checks any draw in the browser: the holder list's hash, the drand round, the pick, the payout. */
+/* Collapse: the page. Reads /api/state and draws the experiment: the holders as an interference
+   pattern on a detector plate that collapses onto each winner, the odds with a hold-time curve,
+   a measurement step by step, the record of draws, and a view that re-runs any draw in the
+   browser (the list's hash, the hold times, the drand round and its signature, the pick, the
+   payout). When the API isn't there the page says so and shows no numbers it doesn't have. */
 (() => {
   'use strict';
   const Pick = window.Pick;
-  const $ = (s) => document.querySelector(s);
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n) => String(n).padStart(2, '0');
   const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -13,26 +15,40 @@
   const sol = (l) => { const v = Number(l) / 1e9; return v >= 100 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3); };
   const idAt = (id) => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:-(\d{2})(\d{2}))?$/.exec(id || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : NaN; };
   const hhmm = (ms) => { const d = new Date(ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
-  const hms = (ms) => { const d = new Date(ms); return hhmm(ms) + ':' + pad(d.getUTCSeconds()); };
+  const hms = (ms) => hhmm(ms) + ':' + pad(new Date(ms).getUTCSeconds());
   const day = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const utc = (ms) => (ms ? new Date(ms).toUTCString().replace('GMT', 'UTC') : '—');
   const compact = (n) => (n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n)));
+  const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
   const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
   const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const C = { violet: '#8C72FF', lav: '#C3B4FF', blue: '#6E8BFF', cyan: '#5FD9FF', amber: '#FFB547' };
+  const C = { silver: '#EEEAF7', haze: '#A39DBD', dim: '#827C9A', laser: '#8E6CFF', laser2: '#BCA9FF', gold: '#F3C56E' };
+  const F = { sans: '"Collapse Sans", "Helvetica Neue", Arial, sans-serif', serif: '"Collapse Serif", Georgia, serif', mono: '"Collapse Mono", ui-monospace, Menlo, monospace' };
   // drand quicknet: a round every 3 seconds since genesis. Same constants as lib/beacon.js.
   const DRAND = { hash: '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971', genesis: 1692803367, period: 3, lead: 10,
     relays: ['https://api.drand.sh', 'https://drand.cloudflare.com', 'https://api2.drand.sh'], lib: 'https://cdn.jsdelivr.net/npm/drand-client@1/+esm' };
   const timeOf = (r) => (DRAND.genesis + (r - 1) * DRAND.period) * 1000;
 
-  // ---- data: the site's API
-  const json = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+  // ---- data: the site's API. 404 means there is no API on this host (a static copy, before
+  // launch); anything else that fails means it isn't answering right now.
+  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 100000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, snapshotDays: 14, live: { mint: false }, draws: [] };
+  let S = null, net = 'wait';
+  async function getState() {
+    try {
+      const r = await fetch('/api/state', { cache: 'no-store' });
+      if (r.ok) return { j: await r.json() };
+      return { status: r.status === 404 ? 'missing' : 'down' };
+    } catch (_) { return { status: 'down' }; }
+  }
   const src = {
-    state: () => json('/api/state'),
-    draw: (id) => json('/api/draw?id=' + encodeURIComponent(id)),
+    draw: (id) => fetch('/api/draw?id=' + encodeURIComponent(id), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
     snapshot: (id) => fetch('/api/draw?id=' + encodeURIComponent(id) + '&snapshot=1').then((r) => (r.ok ? r.text() : null)),
   };
-  const lists = new Map();   // draw id -> Promise<{ text, holders, total } | null>
+  const lists = new Map();   // draw id -> Promise<{ text, meta, rule, holders, total, tokens } | null>
   function holdersOf(id) {
     if (!lists.has(id)) {
       lists.set(id, Promise.resolve().then(() => src.snapshot(id)).then((text) => {
@@ -43,231 +59,596 @@
     }
     return lists.get(id);
   }
+  const fulls = new Map();
+  const fullDraw = (id) => { if (!fulls.has(id)) fulls.set(id, src.draw(id).catch(() => null)); return fulls.get(id); };
 
-  let S = null, prevLastId = null, showLastUntil = 0;
-  const everyMs = () => (S && S.drawEveryMin ? S.drawEveryMin : 30) * 60000;
-  const unit = () => 10n ** BigInt(S && S.decimals != null ? S.decimals : 6);
+  const cfg = () => S || DEFAULTS;
+  const everyMin = () => cfg().drawEveryMin || 30;
+  const everyMs = () => everyMin() * 60000;
+  const unit = () => 10n ** BigInt(cfg().decimals != null ? cfg().decimals : 6);
   const tok = (raw) => Number(BigInt(raw) / unit());
   const live = () => !!(S && S.live && S.live.mint);
-  const lastDrawn = () => (S && S.draws ? S.draws.find((d) => (d.status === 'drawn' || d.status === 'paid') && d.winners && d.winners.length) : null);
-  const everyLbl = () => { const m = S && S.drawEveryMin ? S.drawEveryMin : 30; return m === 1440 ? 'Daily' : m === 60 ? 'Every hour' : m > 60 ? 'Every ' + m / 60 + ' h' : 'Every ' + m + ' min'; };
-  const share = () => { const p = S ? S.prizePercent : 100; return p >= 100 ? 'the whole pot' : p === 50 ? 'half the pot' : p + '% of the pot'; };
+  const drawsList = () => (S && S.draws) || [];
+  const at = (d) => d.scheduledAt || idAt(d.id);
+  const lastDrawn = () => drawsList().find((d) => (d.status === 'drawn' || d.status === 'paid') && d.winners && d.winners.length) || null;
+  const perDay = () => cfg().holdPerDay || 1;
+  const holdMax = () => cfg().holdMax || 5;
+  const capDays = () => (holdMax() - 1) / perDay();
+  const shareTxt = () => { const p = cfg().prizePercent; return p >= 100 ? 'the whole pot' : p === 50 ? 'half the pot' : p + '% of the pot'; };
+  const everyWords = () => { const m = everyMin(); return m === 1440 ? 'Every day' : m === 60 ? 'Every hour' : m > 60 && m % 60 === 0 ? 'Every ' + m / 60 + ' hours' : 'Every ' + m + ' minutes'; };
+  const timesWords = () => { const m = everyMin(); return m === 30 ? ':00 and :30 UTC' : m === 60 ? 'the top of every hour (UTC)' : m === 1440 ? 'midnight UTC' : 'every ' + (m % 60 ? m + ' minutes' : m / 60 + ' hours') + ' from midnight UTC'; };
   const nextAt = () => Math.floor(Date.now() / everyMs()) * everyMs() + everyMs();
+  const mult = (h) => Pick.multiplier(h.amount, h.tickets);
+  const holderLine = (h, total) => short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h).toFixed(1) + '×   ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
+  const heldDays = (h, r) => (h.amount > 0n && r ? (Number((h.weight * 1000n) / h.amount) / 1000) * r.every / 1440 : 0);
+  const ketHtml = (s) => '<span class="m">|</span>' + esc(s) + '<span class="m">⟩</span>';
 
-  // ---- the wave function: the holders of the latest draw as a wave packet, one place per
-  // holder along the line, taller where more tokens are held. A draw collapses it to the winner.
-  const wave = (() => {
-    const cv = $('#wave'), box = $('#waveBox'), tipEl = $('#waveTip'), M = 320;
-    let W = 0, H = 0, dpr = 1, dens = null, list = null, listId = null, want = null;
-    let winX = 0.5, c = 0, target = 0, phase = 0, last = 0, hoverX = -1, seen = true, running = false;
-    const A = new Float32Array(M + 1);
-    function synth() {   // before there is a holder list: a plain wave packet
-      const d = new Float32Array(M);
-      for (let j = 0; j < M; j++) { const x = (j + 0.5) / M; d[j] = Math.exp(-0.5 * ((x - 0.5) / 0.17) ** 2) * (0.7 + 0.3 * Math.cos(x * 19)); }
-      return d;
-    }
-    dens = synth();
-    function setData(id, h) {
-      if (listId === id) return;
-      listId = id; list = h;
-      const N = h.holders.length, s = Math.max(1.4 / N, 0.005), d = new Float32Array(M);
-      for (let i = 0; i < N; i++) {
-        const xi = (i + 0.5) / N, wi = Number((h.holders[i].tickets * 1000000n) / h.total) / 1e6;
-        const j0 = Math.max(0, Math.floor((xi - 4 * s) * M)), j1 = Math.min(M - 1, Math.ceil((xi + 4 * s) * M));
-        for (let j = j0; j <= j1; j++) { const dx = ((j + 0.5) / M - xi) / s; d[j] += wi * Math.exp(-0.5 * dx * dx); }
+  // ---- the detector plate. Each dot is one random ticket from the current list, so dots pile up
+  // where the odds are. Holders are laid out as interference fringes: the biggest in the bright
+  // central band, the rest spread outwards. A draw collapses the plate to the winner's line.
+  const plate = (() => {
+    const hero = $('#top'), cv = $('#plate'), fx = $('#plateFx'), tip = $('#plateTip'), mark = $('#plateMark');
+    const g = cv.getContext('2d'), gx = fx.getContext('2d'), Y0 = 0.35;
+    let W = 0, H = 0, dpr = 1, seen = true, running = false, prev = 0, fadeAcc = 0, build = 0, measuring = false;
+    let slots = null, cum = null, total = 0, byX = null, list = null, listId = null;
+    let c = 0, target = 0, winX = 0.5, want = null, ring = -1, hover = null;
+    const fresh = [];
+    // before there is a list: the textbook double slit, cos² fringes inside a sinc² envelope
+    const SYN = (() => {
+      const n = 2048, cdf = new Float64Array(n);
+      let s = 0;
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n - 0.5, a = (Math.PI * u) / 0.47, env = a ? (Math.sin(a) / a) ** 2 : 1;
+        s += 0.02 + env * Math.cos((Math.PI * u) / 0.084) ** 2;
+        cdf[i] = s;
       }
-      let mx = 0;
-      for (let j = 0; j < M; j++) mx = Math.max(mx, d[j]);
-      for (let j = 0; j < M; j++) d[j] = Math.pow(d[j] / (mx || 1), 0.45);
-      dens = d;
-      if (want) collapseTo(want);
-      kick();
+      for (let i = 0; i < n; i++) cdf[i] /= s;
+      return cdf;
+    })();
+    function sprite(rgb) {
+      const s = document.createElement('canvas');
+      s.width = s.height = 64;
+      const k = s.getContext('2d'), gr = k.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(' + rgb + ',1)'); gr.addColorStop(0.16, 'rgba(' + rgb + ',.6)'); gr.addColorStop(0.45, 'rgba(' + rgb + ',.12)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+      k.fillStyle = gr; k.fillRect(0, 0, 64, 64);
+      return s;
     }
-    function collapseTo(owner) {
-      want = owner;
-      if (!list) return;
-      const i = list.holders.findIndex((h) => h.owner === owner);
-      if (i < 0) return;
-      winX = (i + 0.5) / list.holders.length;
-      if (target !== 1) { target = 1; kick(); }
+    const sprV = sprite('206,192,255'), sprG = sprite('255,214,140');
+
+    function setData(id, h) {
+      if (!h || !h.holders.length || listId === id) return;
+      listId = id; list = h;
+      const N = h.holders.length, T = h.total || 1n;
+      const hs = h.holders.map((x, i) => ({ i, t: Number((x.tickets * 1000000n) / T) / 1e6 })).sort((a, b) => b.t - a.t);
+      const nf = N >= 60 ? 11 : N >= 24 ? 9 : N >= 10 ? 7 : N >= 4 ? 5 : N >= 2 ? 3 : 1, m = (nf - 1) / 2;
+      const want_ = [], got = new Array(nf).fill(0), mem = Array.from({ length: nf }, () => []);
+      let ws = 0;
+      for (let k = 0; k < nf; k++) { const w = Math.cos((Math.PI * (k - m)) / (2 * m + 2)) ** 2; want_.push(w); ws += w; }
+      for (const x of hs) {   // biggest first, each into the band furthest below its share
+        let best = 0, bd = -Infinity;
+        for (let k = 0; k < nf; k++) { const d = want_[k] / ws - got[k]; if (d > bd) { bd = d; best = k; } }
+        got[best] += x.t; mem[best].push(x);
+      }
+      const sp = 0.92 / nf, hw = sp * 0.3;
+      slots = []; cum = new Float64Array(N); total = 0;
+      for (let k = 0; k < nf; k++) {
+        const xc = 0.5 + (k - m) * sp, n = mem[k].length, sw = (2 * hw) / Math.max(1, n);
+        mem[k].forEach((x, j) => {   // inside a band: biggest in the middle, then out to each side
+          const o = j === 0 ? 0 : j % 2 ? Math.ceil(j / 2) : -j / 2;
+          slots.push({ c: xc + o * sw, w: sw, t: x.t, h: h.holders[x.i] });
+        });
+      }
+      for (let j = 0; j < slots.length; j++) { total += slots[j].t; cum[j] = total; }
+      byX = slots.slice().sort((a, b) => a.c - b.c);
+      if (want) { const w = want; want = null; target = 0; collapseTo(w.owner, w.info); }
+      rebuild(1500);
     }
-    function release() { want = null; if (target !== 0) { target = 0; kick(); } }
-    function size() {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      W = cv.clientWidth; H = cv.clientHeight;
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      kick();
+    function sampleX() {
+      if (!slots) {
+        const u = Math.random();
+        let lo = 0, hi = SYN.length - 1;
+        while (lo < hi) { const md = (lo + hi) >> 1; if (SYN[md] < u) lo = md + 1; else hi = md; }
+        return (lo + Math.random()) / SYN.length;
+      }
+      const u = Math.random() * total;
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi) { const md = (lo + hi) >> 1; if (cum[md] < u) lo = md + 1; else hi = md; }
+      const s = slots[lo];
+      return s.c + (Math.random() - 0.5) * s.w + gauss() * s.w * 0.3;
+    }
+    const sampleY = () => Y0 + gauss() * 0.2;   // off the plate is simply not drawn
+    function spawn(n, glow) {
+      const k = dpr, A = [], B = [], now = performance.now();
+      for (let i = 0; i < n; i++) {
+        const x = sampleX() * W, y = sampleY() * H;
+        (Math.random() < 0.22 ? B : A).push(x * k, y * k);
+        if (glow && Math.random() < glow) fresh.push({ x, y, t: now, s: Math.random() });
+      }
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = 'rgba(228,221,255,.6)';
+      for (let i = 0; i < A.length; i += 2) g.fillRect(A[i], A[i + 1], 1.15 * k, 1.15 * k);
+      g.fillStyle = 'rgba(158,130,255,.9)';
+      for (let i = 0; i < B.length; i += 2) g.fillRect(B[i], B[i + 1], 1.7 * k, 1.7 * k);
+    }
+    function fade(a) {
+      g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = 'rgba(0,0,0,' + a + ')';
+      g.fillRect(0, 0, cv.width, cv.height);
+      g.globalCompositeOperation = 'source-over';
+    }
+    function paintFx(t) {
+      gx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      gx.clearRect(0, 0, W, H);
+      gx.globalCompositeOperation = 'lighter';
+      for (let i = fresh.length - 1; i >= 0; i--) {
+        const f = fresh[i], a = 1 - (t - f.t) / 650;
+        if (a <= 0 || c > 0.3) { fresh.splice(i, 1); continue; }
+        const s = 6 + 22 * a * (0.5 + f.s);
+        gx.globalAlpha = a * 0.75;
+        gx.drawImage(sprV, f.x - s / 2, f.y - s / 2, s, s);
+      }
+      gx.globalAlpha = 1;
+      if (hover && c < 0.05) {
+        const x = hover.c * W, w = Math.max(2, hover.w * W), gr = gx.createLinearGradient(0, 0, 0, H);
+        gr.addColorStop(0, 'rgba(188,169,255,0)'); gr.addColorStop(Y0, 'rgba(188,169,255,.32)'); gr.addColorStop(1, 'rgba(188,169,255,0)');
+        gx.fillStyle = gr; gx.fillRect(x - w / 2, 0, w, H);
+      }
+      if (c > 0.002) {
+        const x = winX * W, y = Y0 * H, bw = 90;
+        let gr = gx.createLinearGradient(x - bw, 0, x + bw, 0);
+        gr.addColorStop(0, 'rgba(243,197,110,0)'); gr.addColorStop(0.5, 'rgba(243,197,110,' + 0.2 * c + ')'); gr.addColorStop(1, 'rgba(243,197,110,0)');
+        gx.fillStyle = gr; gx.fillRect(x - bw, 0, 2 * bw, H);
+        gr = gx.createLinearGradient(0, 0, 0, H);
+        gr.addColorStop(0, 'rgba(255,226,170,0)'); gr.addColorStop(Y0, 'rgba(255,226,170,' + 0.95 * c + ')'); gr.addColorStop(1, 'rgba(255,226,170,0)');
+        gx.fillStyle = gr; gx.fillRect(x - 1, 0, 2, H);
+        const s = 160 * c;
+        gx.drawImage(sprG, x - s / 2, y - s / 2, s, s);
+        if (ring >= 0) {
+          const a = (t - ring) / 1700;
+          if (a < 1) {
+            gx.globalCompositeOperation = 'source-over';
+            gx.strokeStyle = 'rgba(243,197,110,' + (1 - a) * 0.6 + ')'; gx.lineWidth = 1.2;
+            gx.beginPath(); gx.arc(x, y, 10 + ease(a) * Math.min(300, W * 0.3), 0, 2 * Math.PI); gx.stroke();
+          } else ring = -1;
+        }
+      }
+      gx.globalCompositeOperation = 'source-over';
+      const on = c > 0.55 ? '1' : '0';
+      if (mark.style.opacity !== on) mark.style.opacity = on;
     }
     function frame(t) {
-      const dt = Math.min(0.05, (t - last) / 1000 || 0);
-      last = t;
-      if (!still) phase += dt * 2.4;
-      c += (target - c) * (still ? 1 : Math.min(1, dt * 2.1));
-      paint();
-      const moving = !still && seen && !document.hidden && !$('#home').hidden;
-      if (moving) requestAnimationFrame(frame); else running = false;
+      const dt = Math.min(60, t - prev || 16);
+      prev = t;
+      if (W && H) {
+        c += (target - c) * Math.min(1, dt / (target ? 200 : 450));
+        if (Math.abs(target - c) < 0.003) c = target;
+        if (target === 0) {   // superposition: keep landing dots (also while a collapse fades out)
+          const rate = build > 0 ? 6.5 : measuring ? 1.5 : 0.5;   // dots per ms, on a 1280 × 860 plate
+          build = Math.max(0, build - dt);
+          spawn(Math.round(rate * dt * (W * H) / 1100800), build > 0 ? 0 : 0.06);
+        }
+        fadeAcc += dt;
+        if (target === 1 && c > 0.05) { if (fadeAcc > 50) { fadeAcc = 0; fade(0.2); } }
+        else if (fadeAcc > 300) { fadeAcc = 0; fade(0.055); }
+        paintFx(t);
+      }
+      if (seen && !document.hidden && !$('#home').hidden) requestAnimationFrame(frame);
+      else running = false;
     }
-    function kick() { if (!running) { running = true; requestAnimationFrame(frame); } }
-    function paint() {
+    function paintStill() {
       if (!W || !H) return;
-      const g = cv.getContext('2d');
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, W, H);
-      const mid = H * 0.5, amp = H * 0.44, sw = 0.005 + 0.06 * (1 - c);
-      let mx = 0;
-      for (let j = 0; j <= M; j++) {
-        const x = j / M, base = dens[Math.min(M - 1, j)], spike = Math.exp(-0.5 * ((x - winX) / sw) ** 2);
-        A[j] = (1 - c) * base + c * spike;
-        if (A[j] > mx) mx = A[j];
-      }
-      const k = mx > 0 ? 1 / mx : 1;
-      g.strokeStyle = 'rgba(195,180,255,.12)'; g.lineWidth = 1; g.setLineDash([3, 5]);
-      g.beginPath(); g.moveTo(0, mid); g.lineTo(W, mid); g.stroke(); g.setLineDash([]);
-      // |ψ| envelope
-      g.beginPath();
-      for (let j = 0; j <= M; j++) g.lineTo((j / M) * W, mid - amp * A[j] * k);
-      for (let j = M; j >= 0; j--) g.lineTo((j / M) * W, mid + amp * A[j] * k);
-      g.closePath();
-      const fill = g.createLinearGradient(0, mid - amp, 0, mid + amp);
-      fill.addColorStop(0, 'rgba(140,114,255,.05)'); fill.addColorStop(0.5, 'rgba(140,114,255,.26)'); fill.addColorStop(1, 'rgba(140,114,255,.05)');
-      g.fillStyle = fill; g.fill();
-      g.strokeStyle = 'rgba(195,180,255,.4)'; g.lineWidth = 1; g.stroke();
-      // the collapse: an amber glow on the one place left
-      if (c > 0.02) {
-        const x = winX * W, gl = g.createRadialGradient(x, mid, 0, x, mid, H * 0.6);
-        gl.addColorStop(0, 'rgba(255,181,71,' + 0.45 * c + ')'); gl.addColorStop(1, 'rgba(255,181,71,0)');
-        g.fillStyle = gl; g.fillRect(x - H, 0, 2 * H, H);
-      }
-      // Re ψ: the carrier oscillating inside the envelope
-      const car = g.createLinearGradient(0, 0, W, 0);
-      car.addColorStop(0, C.violet); car.addColorStop(0.5, C.cyan); car.addColorStop(1, C.violet);
-      g.strokeStyle = c > 0.6 ? C.amber : car; g.lineWidth = 1.6; g.shadowColor = c > 0.6 ? C.amber : C.violet; g.shadowBlur = 10;
-      g.beginPath();
-      const kk = 2 * Math.PI * (20 + 60 * c), steps = Math.max(400, Math.round(W * 1.5));
-      for (let s = 0; s <= steps; s++) {
-        const x = s / steps, jf = x * M, j = Math.floor(jf), a = (A[j] + (A[Math.min(M, j + 1)] - A[j]) * (jf - j)) * k;
-        g.lineTo(x * W, mid - amp * a * Math.cos(kk * x - phase));
-      }
-      g.stroke(); g.shadowBlur = 0;
-      if (hoverX >= 0 && list) {
-        g.strokeStyle = 'rgba(242,239,255,.45)'; g.lineWidth = 1;
-        g.beginPath(); g.moveTo(hoverX * W, 0); g.lineTo(hoverX * W, H); g.stroke();
-      }
+      g.clearRect(0, 0, cv.width, cv.height);
+      c = target;
+      if (c < 0.5) spawn(Math.round(9000 * (W * H) / 1100800), 0);
+      paintFx(performance.now());
     }
-    cv.addEventListener('pointermove', (e) => {
-      if (!list) return;
-      const r = cv.getBoundingClientRect(), f = Math.min(0.9999, Math.max(0, (e.clientX - r.left) / r.width));
-      const i = Math.floor(f * list.holders.length), h = list.holders[i];
-      hoverX = f; kick();
-      tipEl.hidden = false;
-      tipEl.style.left = Math.min(Math.max(e.clientX - r.left, 120), r.width - 120) + 'px';
-      tipEl.textContent = holderLine(h, list.total);
+    function kick() {
+      if (still) return paintStill();
+      if (!running) { running = true; prev = performance.now(); requestAnimationFrame(frame); }
+    }
+    function rebuild(ms) { build = Math.max(build, ms); kick(); }
+    function placeMark() {   // the label sits beside the line, on whichever side has room
+      const x = winX * W, left = x > W - 240;
+      mark.classList.toggle('l', left);
+      mark.style.left = x + 'px';
+      mark.style.top = Y0 * H + 'px';
+      $('#pmWin').textContent = want.info.won;
+      $('#pmWho').innerHTML = want.info.who;
+    }
+    function collapseTo(owner, info) {
+      if (want && want.owner === owner && target === 1) return;
+      want = { owner, info };
+      if (!slots) return;
+      const s = slots.find((x) => x.h.owner === owner);
+      if (!s) return;
+      winX = s.c; target = 1; ring = performance.now();
+      placeMark(); hideTip(); kick();
+    }
+    function release() { want = null; if (target !== 0) { target = 0; rebuild(1300); } }
+    function size() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = hero.clientWidth, h = hero.clientHeight;
+      if (w === W && h === H) return;
+      W = w; H = h;
+      for (const k of [cv, fx]) { k.width = Math.round(W * dpr); k.height = Math.round(H * dpr); }
+      if (want && target) placeMark();
+      rebuild(1600);
+    }
+    function hideTip() { tip.hidden = true; if (hover) { hover = null; kick(); } }
+    hero.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || !byX || c > 0.05 || e.target.closest('a,button,h1,p')) return hideTip();
+      const r = hero.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+      let lo = 0, hi = byX.length - 1;
+      while (lo < hi) { const md = (lo + hi) >> 1; if (byX[md].c < f) lo = md + 1; else hi = md; }
+      let best = null;
+      for (const j of [lo - 1, lo]) { const s = byX[j]; if (s && Math.abs(s.c - f) <= s.w / 2 + 0.0015) best = s; }
+      if (!best) return hideTip();
+      if (hover !== best) { hover = best; kick(); }
+      tip.hidden = false;
+      tip.style.left = clamp(e.clientX - r.left, 170, r.width - 170) + 'px';
+      tip.style.top = e.clientY - r.top + 'px';
+      tip.textContent = holderLine(best.h, list.total);
     });
-    cv.addEventListener('pointerleave', () => { hoverX = -1; tipEl.hidden = true; kick(); });
-    const waveRo = new ResizeObserver(size);
-    waveRo.observe(box);
-    const waveIo = new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) kick(); });
-    waveIo.observe(box);
+    hero.addEventListener('pointerleave', hideTip);
+    new ResizeObserver(size).observe(hero);
+    new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) kick(); }).observe(hero);
     document.addEventListener('visibilitychange', kick);
-    return { setData, collapseTo, release, kick, get id() { return listId; } };
+    return { setData, collapseTo, release, kick, setMeasuring: (on) => { measuring = on; }, get id() { return listId; } };
   })();
 
-  // "4.1M tokens  3.2×  1.84%": what a holder holds, their hold bonus, their share of the tickets
-  const mult = (h) => Pick.multiplier(h.amount, h.tickets);
-  const holderLine = (h, total) => short(h.owner) + '  ' + compact(tok(h.amount)) + ' tokens  ' + mult(h).toFixed(1) + '×  ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
-  const heldDays = (h, r) => (h.amount > 0n && r ? (Number((h.weight * 1000n) / h.amount) / 1000) * r.every / 1440 : 0);
-
-  // ---- the chamber's words
-  function syncChamber() {
-    if (!S) return;
-    const now = Date.now(), last = lastDrawn(), newest = S.draws && S.draws[0];
-    $('#bPot').textContent = 'Pot ' + (S.potLamports != null ? sol(S.potLamports) + ' SOL' : '—');
-    $('#psiN').textContent = newest ? fmt(newest.holders) : '—';
-    let state, right = '', clk = 'Next measurement';
-    if (!live()) { state = 'Waiting for launch'; clk = 'Starts at launch'; wave.release(); }
-    else if (newest && newest.status === 'committed' && now - (newest.scheduledAt || idAt(newest.id)) < everyMs()) {
-      state = 'Measuring: drand rolls 30 s after the lock'; clk = 'Measuring'; wave.release();
-    } else if (last && (still || now < showLastUntil)) {
-      wave.collapseTo(last.winners[0].owner);
-      state = (now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse ') + short(last.winners[0].owner);
-      right = last.prizeLamports ? '+' + sol(last.prizeLamports) + ' SOL' : '';
+  // ---- the hero's words, the clock and the pill
+  let showLastUntil = 0, prevLastId = null, intro = null;
+  const heroInfo = (d) => ({ won: d.prizeLamports ? '+' + sol(d.prizeLamports) + ' SOL' : 'Collapsed', who: ketHtml(short(d.winners[0].owner)) });
+  function syncHero() {
+    const now = Date.now(), last = lastDrawn(), newest = drawsList()[0], psi = $('#psi');
+    let txt, tone = '';
+    if (!S) { txt = net === 'down' ? 'Live data is offline right now. Retrying.' : net === 'missing' ? 'Waiting for launch' : 'Reading the wave…'; tone = 'idle'; plate.release(); }
+    else if (!live()) { txt = 'Waiting for launch'; tone = 'idle'; plate.release(); }
+    else if (newest && newest.status === 'committed' && now - at(newest) < everyMs()) {
+      txt = 'Measuring. The roll lands 30 seconds after the lock.'; plate.setMeasuring(true); plate.release();
+    } else if (last && (still || now < showLastUntil || (intro && now >= intro.from && now < intro.until))) {
+      plate.setMeasuring(false); plate.collapseTo(last.winners[0].owner, heroInfo(last));
+      txt = (now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse, ' + hhmm(at(last)) + ' UTC: ') + short(last.winners[0].owner); tone = 'gold';
     } else {
-      wave.release();
-      state = last ? 'Last collapse ' + hhmm(last.scheduledAt || idAt(last.id)) + ': ' + short(last.winners[0].owner) : 'No collapse yet';
-      right = last && last.prizeLamports ? sol(last.prizeLamports) + ' SOL' : '';
+      plate.setMeasuring(false); plate.release();
+      txt = newest ? fmt(newest.holders) + ' holders in superposition' : 'No measurement yet';
     }
-    if ($('#bState').textContent !== state) $('#bState').textContent = state;
-    if ($('#bRight').textContent !== right) $('#bRight').textContent = right;
-    const lbl = $('#clkLbl');
-    if (lbl.firstChild.textContent !== clk) lbl.firstChild.textContent = clk;
+    setText($('#psiTxt'), txt);
+    psi.classList.toggle('gold', tone === 'gold');
+    psi.classList.toggle('idle', tone === 'idle');
   }
 
   let lastSlot = 0, burstTimer = null;
   function tick() {
     const now = Date.now(), ev = everyMs(), start = Math.floor(now / ev) * ev, left = Math.max(0, Math.ceil((start + ev - now) / 1000)), on = live();
-    const txt = !on ? '--:--' : left >= 3600 ? pad(Math.floor(left / 3600)) + ':' + pad(Math.floor(left / 60) % 60) : pad(Math.floor(left / 60)) + ':' + pad(left % 60);
-    const clock = $('#clock');
-    if (clock.textContent !== txt) clock.textContent = txt;
-    const f = on ? ((now - start) / ev) * 100 : 0;
-    $('#rlFill').style.width = f + '%'; $('#rlMark').style.left = f + '%';
-    $('#clkAt').textContent = on ? hhmm(start + ev) + ' UTC' : '—';
+    const txt = left >= 3600 ? pad(Math.floor(left / 3600)) + ':' + pad(Math.floor(left / 60) % 60) : pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+    const off = !S && net === 'down', wait = net === 'wait', f = on ? (now - start) / ev : 0, clock = $('#clock'), pc = $('#pClock');
+    const word = wait ? '--:--' : off ? 'Offline' : 'At launch';
+    setText($('#clkLbl'), on || wait ? 'Next collapse' : 'First collapse');
+    setText(clock, on ? txt : word);
+    clock.classList.toggle('words', !on && !wait);
+    setText($('#clkAt'), on ? 'at ' + hhmm(start + ev) + ' UTC' : wait ? '\u00a0' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
+    $('#rlFill').style.width = f * 100 + '%';
+    $('#rlMark').style.left = f * 100 + '%';
+    $('#rlMark').hidden = !on;
+    setText($('#pLbl'), on || wait ? 'Next collapse' : 'First collapse');
+    setText(pc, on ? txt : word);
+    pc.classList.toggle('words', !on && !wait);
+    $('#pRing').style.strokeDashoffset = String(94.25 * (1 - f));
     if (on && lastSlot && start !== lastSlot) burst();   // a new draw is being sealed: look for it often
     lastSlot = start;
-    syncChamber();
+    syncHero();
   }
   function burst() {
     let n = 0;
     clearInterval(burstTimer);
     burstTimer = setInterval(() => { load(); if (++n >= 30) clearInterval(burstTimer); }, 4000);
   }
+  function renderPot() {   // the live pot, or before there is one, what the prize is
+    const p = S && S.potLamports != null ? sol(S.potLamports) : null, el = $('#pot');
+    setText($('#potLbl'), p != null ? 'Pot' : 'Prize');
+    el.classList.toggle('words', p == null);
+    const v = p != null ? esc(p) + '<small>SOL</small>' : esc(cap1(shareTxt()));
+    if (el.innerHTML !== v) el.innerHTML = v;
+    setText($('#potSub'), p != null ? (cfg().prizePercent >= 100 ? 'goes to one holder' : shareTxt() + ' goes to one holder') : 'fills from creator fees');
+    setText($('#pPotLbl'), p != null ? 'Pot' : 'Prize');
+    setText($('#pPot'), p != null ? p + ' SOL' : cap1(shareTxt()));
+    $('#pPot').classList.toggle('words', p == null);
+  }
 
-  // ---- entangled cursor: move one, the other mirrors it across the hero
-  if (!still && window.matchMedia && matchMedia('(pointer: fine)').matches) {
-    const hero = $('#hero'), me = document.createElement('i'), tw = document.createElement('i');
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    me.className = 'twin-me'; tw.className = 'twin'; svg.setAttribute('class', 'link'); svg.setAttribute('aria-hidden', 'true'); svg.appendChild(ln);
-    hero.append(svg, me, tw);
-    hero.addEventListener('pointermove', (e) => {
-      const r = hero.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, tx = r.width - x, ty = r.height - y;
-      me.style.transform = 'translate(' + x + 'px,' + y + 'px)'; tw.style.transform = 'translate(' + tx + 'px,' + ty + 'px)';
-      ln.setAttribute('x1', x); ln.setAttribute('y1', y); ln.setAttribute('x2', tx); ln.setAttribute('y2', ty);
-      me.style.opacity = '1'; tw.style.opacity = '1'; ln.style.opacity = '.3';
+  // ---- the rules, as a slow band of equations, with the latest results mixed in
+  let marqHtml = '';
+  function renderMarquee() {
+    const op = (s) => '<span class="op">' + s + '</span>';
+    const rules = [
+      'tickets ' + op('=') + ' tokens ' + op('×') + ' hold bonus',
+      'hold bonus ' + op('=') + ' 1' + op('×') + ' + ' + perDay() + op('×') + ' a day, up to ' + holdMax() + op('×'),
+      '<span class="m">P</span>(you) ' + op('=') + ' your tickets ' + op('÷') + ' all tickets',
+      'one collapse, ' + everyWords().toLowerCase(),
+      shareTxt() + ' to one wallet',
+      'randomness from drand, 30 seconds after the lock',
+    ];
+    const res = drawsList().filter((d) => d.winners && d.winners.length && d.status !== 'skipped').slice(0, 6)
+      .map((d) => hhmm(at(d)) + '&ensp;<span class="m">|𝜓⟩ → |</span>' + esc(short(d.winners[0].owner)) + '<span class="m">⟩</span>' + (d.prizeLamports ? '&ensp;<span class="gold">+' + sol(d.prizeLamports) + ' SOL</span>' : ''));
+    const items = [];
+    for (let i = 0; i < Math.max(rules.length, res.length); i++) { if (rules[i]) items.push(rules[i]); if (res[i]) items.push(res[i]); }
+    const html = items.map((x) => '<span class="mi">' + x + '</span><span class="ms" aria-hidden="true">𝜓</span>').join('');
+    if (html === marqHtml) return;
+    marqHtml = html;
+    $('#marq').innerHTML = '<div class="mq">' + html + '</div><div class="mq" aria-hidden="true">' + html + '</div>';
+  }
+
+  // ---- odds: an amount, a time held on the curve, and the chance against the latest list
+  const human = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60000)) + ' min' : ms < 2 * 864e5 ? +(ms / 3600e3).toFixed(1) + ' h' : ms < 120 * 864e5 ? +(ms / 864e5).toFixed(1) + ' days' : Math.round(ms / (30 * 864e5)) + ' months');
+  function parseAmount(v) {
+    const m = /^([\d,._\s]+)\s*([kmb])?$/i.exec(v.trim());
+    if (!m) return null;
+    const n = Number(m[1].replace(/[,_\s]/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1);
+    return isFinite(n) && n > 0 ? n : null;
+  }
+  const odds = (() => {
+    const inp = $('#oddsIn'), rng = $('#oddsRange'), svg = $('#holdSvg'), curve = $('#curve');
+    const X0 = 50, X1 = 590, YT = 26, YB = 180;   // the plot inside the 600 × 230 viewBox
+    let days = 2, mineD = null, mineM = null, dragging = false, run = 0;
+    const endD = () => capDays() * 1.35;
+    const xOf = (d) => X0 + (X1 - X0) * clamp(d / endD(), 0, 1);
+    const yOf = (m) => YB - (YB - YT) * ((m - 1) / Math.max(0.0001, holdMax() - 1));
+    const multOf = (d) => Math.min(holdMax(), 1 + d * perDay());
+    const daysLbl = (d) => (d < 1 / 24 ? 'just bought' : d < 1 ? Math.round(d * 24) + ' h' : +d.toFixed(1) + (d >= 1.95 ? ' days' : ' day'));
+    const fromRange = () => { const n = Math.pow(10, 5 + (3 * Number(rng.value)) / 1000), q = Math.pow(10, Math.floor(Math.log10(n)) - 1); return Math.round(n / q) * q; };
+    const syncRange = () => rng.style.setProperty('--p', rng.value / 10 + '%');
+    function drawCurve() {
+      const cap = capDays(), mx = holdMax(), d = mineD != null ? mineD : days, m = mineM != null ? mineM : multOf(d);
+      const kx = xOf(Math.min(d, endD())), ky = yOf(clamp(m, 1, mx)), cx = xOf(cap), top = yOf(mx);
+      const stepD = cap <= 6 ? 1 : cap <= 14 ? 2 : Math.ceil(cap / 6);
+      let s = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E6CFF" stop-opacity=".5"/><stop offset="1" stop-color="#8E6CFF" stop-opacity="0"/></linearGradient></defs>';
+      for (const v of [1, (1 + mx) / 2, mx]) {
+        s += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + yOf(v) + '" y2="' + yOf(v) + '" stroke="rgba(226,218,255,' + (v === 1 ? '.28' : '.1') + ')"' + (v === 1 ? '' : ' stroke-dasharray="2 6"') + '/>'
+          + '<text x="' + (X0 - 14) + '" y="' + (yOf(v) + 4) + '" text-anchor="end">' + +v.toFixed(1) + '×</text>';
+      }
+      for (let t = 0; t <= cap + 1e-9; t += stepD) {
+        const x = xOf(t), lastTick = t + stepD > cap + 1e-9;
+        s += '<line x1="' + x + '" x2="' + x + '" y1="' + YB + '" y2="' + (YB + 6) + '" stroke="rgba(226,218,255,.28)"/>'
+          + '<text x="' + x + '" y="' + (YB + 26) + '" text-anchor="middle">' + (t === 0 ? 'bought' : t + (lastTick ? (t === 1 ? ' day' : ' days') : '')) + '</text>';
+      }
+      const area = 'M' + X0 + ' ' + YB + 'L' + X0 + ' ' + yOf(1) + (d <= cap ? 'L' + kx + ' ' + ky : 'L' + cx + ' ' + top + 'L' + kx + ' ' + top) + 'L' + kx + ' ' + YB + 'Z';
+      s += '<path d="' + area + '" fill="url(#gArea)"/>'
+        + '<path d="M' + X0 + ' ' + yOf(1) + 'L' + cx + ' ' + top + 'L' + X1 + ' ' + top + '" fill="none" stroke="#BCA9FF" stroke-width="2" stroke-linejoin="round"/>'
+        + '<text x="' + X1 + '" y="' + (top - 12) + '" text-anchor="end">capped at ' + mx + '×</text>'
+        + '<line x1="' + kx + '" x2="' + kx + '" y1="' + ky + '" y2="' + YB + '" stroke="#BCA9FF" stroke-opacity=".7" stroke-dasharray="3 4"/>'
+        + '<circle cx="' + kx + '" cy="' + ky + '" r="17" fill="#8E6CFF" fill-opacity=".16"/>'
+        + '<circle class="knob-ring" cx="' + kx + '" cy="' + ky + '" r="8" fill="#0B0916" stroke="#BCA9FF" stroke-width="2"/>'
+        + '<circle cx="' + kx + '" cy="' + ky + '" r="3" fill="#BCA9FF"/>';
+      svg.innerHTML = s;
+      svg.setAttribute('aria-valuemax', String(+endD().toFixed(2)));
+      svg.setAttribute('aria-valuenow', String(+d.toFixed(2)));
+      svg.setAttribute('aria-valuetext', daysLbl(d) + ', ' + m.toFixed(1) + ' times');
+      setText($('#holdVal'), daysLbl(d) + ', ' + m.toFixed(1) + '×');
+    }
+    function readout(p) {
+      const big = $('#oddsBig');
+      if (p == null || !(p > 0)) { big.textContent = '—'; big.classList.add('dim'); setText($('#oddsDay'), '—'); setText($('#oddsWait'), '—'); return; }
+      const daily = 1 - Math.pow(1 - p, 1440 / everyMin());
+      big.classList.remove('dim');
+      big.innerHTML = p >= 0.5 ? Math.round(p * 100) + '%' : '<i>1 in</i>' + fmt(Math.max(1, Math.round(1 / p)));
+      setText($('#oddsDay'), daily >= 0.995 ? '99%+' : (100 * daily).toFixed(daily < 0.1 ? 2 : 1) + '%');
+      setText($('#oddsWait'), human(everyMs() / p));
+    }
+    async function update() {
+      const me = ++run, v = inp.value.trim(), note = $('#oddsNote'), basis = $('#oddsBasis');
+      const d = lastDrawn() || drawsList().find((x) => x.tickets);
+      let tokens = null, m = multOf(days), tickets = null, found = false, msg = '';
+      mineD = null; mineM = null;
+      if (ADDR.test(v)) {
+        if (!d || !d.tickets) msg = 'Wallet lookups start with the first measurement.';
+        else {
+          setText(note, 'Looking it up…');
+          const h = await holdersOf(d.id);
+          if (me !== run) return;
+          const f = h && h.holders.find((x) => x.owner === v);
+          if (!h) msg = 'Couldn’t load that measurement’s list. Try again in a moment.';
+          else if (!f) msg = 'Not in the ' + hhmm(at(d)) + ' measurement. Hold ' + compact(cfg().minHold) + '+ to enter.';
+          else {
+            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f); mineD = heldDays(f, h.rule); mineM = m;
+            msg = 'In the ' + hhmm(at(d)) + ' measurement: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
+          }
+        }
+      } else {
+        const n = parseAmount(v);
+        if (n == null) msg = v ? 'Paste a wallet address, or type an amount like 2.5m.' : 'Slide to an amount, or paste your wallet.';
+        else if (n < cfg().minHold) msg = 'Below the ' + compact(cfg().minHold) + ' minimum, so not in the draw.';
+        else tokens = n;
+      }
+      curve.classList.toggle('locked', found);
+      setText($('#amtVal'), tokens != null ? compact(tokens) : '—');
+      drawCurve();
+      if (tokens != null && !found) tickets = (BigInt(Math.round(tokens)) * unit() * BigInt(Math.round(m * 1000))) / 1000n;
+      setText($('#oddsTickets'), tickets != null ? compact(tok(tickets)) : '—');
+      setText($('#oddsMult'), tickets != null ? m.toFixed(2) + '×' : '—');
+      if (tickets != null && !found && !msg) msg = fmt(Math.round(tokens)) + ' tokens held ' + daysLbl(days) + ' make ' + compact(tok(tickets)) + ' tickets.';
+      if (tickets != null && d && d.tickets) {
+        const T = BigInt(d.tickets);
+        readout(Number((tickets * 1000000n) / (found ? T : T + tickets)) / 1e6);
+        setText(basis, 'Against the ' + hhmm(at(d)) + ' UTC list: ' + fmt(d.holders) + ' holders, ' + compact(tok(T)) + ' tickets.');
+      } else {
+        readout(null);
+        setText(basis, tickets == null ? '' : live() ? 'The chances show once the first list is sealed.' : 'The chances show after launch, against the real list.');
+      }
+      setText(note, msg);
+    }
+    function fromPointer(e) {
+      const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * 600;
+      days = Math.round(clamp((vx - X0) / (X1 - X0), 0, 1) * endD() * 24) / 24;
+      update();
+    }
+    svg.addEventListener('pointerdown', (e) => { if (mineD != null) return; dragging = true; try { svg.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } fromPointer(e); });
+    svg.addEventListener('pointermove', (e) => { if (dragging) fromPointer(e); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(ev, () => { dragging = false; });
+    svg.addEventListener('keydown', (e) => {
+      if (mineD != null) return;
+      const k = e.key;
+      let d = days;
+      if (k === 'ArrowRight' || k === 'ArrowUp') d += 0.25; else if (k === 'ArrowLeft' || k === 'ArrowDown') d -= 0.25;
+      else if (k === 'PageUp') d += 1; else if (k === 'PageDown') d -= 1; else if (k === 'Home') d = 0; else if (k === 'End') d = capDays();
+      else return;
+      e.preventDefault();
+      days = clamp(d, 0, endD());
+      update();
     });
-    hero.addEventListener('pointerleave', () => { me.style.opacity = '0'; tw.style.opacity = '0'; ln.style.opacity = '0'; });
-  }
+    rng.addEventListener('input', () => { inp.value = fmt(fromRange()); syncRange(); rng.setAttribute('aria-valuetext', inp.value + ' tokens'); update(); });
+    inp.addEventListener('input', () => {
+      const n = parseAmount(inp.value);
+      if (n != null && !ADDR.test(inp.value.trim())) { rng.value = String(Math.round(clamp(((Math.log10(n) - 5) / 3) * 1000, 0, 1000))); syncRange(); }
+      update();
+    });
+    inp.value = fmt(fromRange());
+    syncRange();
+    return { update };
+  })();
 
-  // ---- text from the settings
-  function renderSettings() {
-    for (const el of document.querySelectorAll('[data-every]')) el.textContent = everyLbl();
-    $('#sPrize').textContent = share().charAt(0).toUpperCase() + share().slice(1);
-    $('#sMin').textContent = compact(S.minHold) + '+ held';
-    const m = S.drawEveryMin, every = m === 30 ? 'Every 30 minutes' : m === 60 ? 'Every hour' : 'Every ' + m + ' minutes';
-    const pd = S.holdPerDay || 1, mx = S.holdMax || 5;
-    $('#heroSub').textContent = every + ', one holder takes ' + (S.prizePercent >= 100 ? 'the pot' : share()) + '.';
-    $('#hSeal').textContent = 'Tickets = tokens × hold bonus. Every token earns +' + pd + '× per day held, up to ' + mx + '×. New buys start at 1×. Drop under ' + compact(S.minHold) + ' and it resets.';
-    $('#hMeasure').textContent = (m === 30 ? 'At :00 and :30' : everyLbl()) + '. The roll lands 30 seconds after the lock, from the League of Entropy’s public beacon.';
-    $('#hWin').textContent = share().charAt(0).toUpperCase() + share().slice(1) + ', paid on chain.';
-    $('#rl10').textContent = pad(Math.round(m / 3)); $('#rl20').textContent = pad(Math.round((2 * m) / 3)); $('#rl30').textContent = pad(m);
-    const x = $('#xLink'); x.hidden = !S.xUrl; if (S.xUrl) x.href = S.xUrl;
-    const has = !!S.mint;
-    $('#caText').textContent = has ? short(S.mint) : 'CA soon';
-    $('#caBtn').textContent = has ? 'Copy CA' : 'CA soon';
-    for (const b of [$('#caBtn'), $('#copyCa')]) b.setAttribute('aria-disabled', String(!has));
-    const ch = $('#chart'); ch.setAttribute('aria-disabled', String(!has)); ch.href = has ? 'https://dexscreener.com/solana/' + encodeURIComponent(S.mint) : '#';
-  }
-  async function copyCa(e) {
-    if (!S || !S.mint) return;
-    const b = e.currentTarget, was = b.textContent;
-    try { await navigator.clipboard.writeText(S.mint); b.textContent = 'Copied'; } catch (_) { b.textContent = short(S.mint); }
-    setTimeout(() => { b.textContent = was; }, 1500);
-  }
-  $('#caBtn').addEventListener('click', copyCa);
-  $('#copyCa').addEventListener('click', copyCa);
+  // ---- how a measurement works: five steps, one drawing that changes with them. With a real
+  // draw it shows that draw's list, fingerprint, round, ticket and prize; before, no numbers.
+  const how = (() => {
+    const cv = $('#howCv'), lis = $$('#howSteps li'), g = cv.getContext('2d'), DUR = 3800;
+    let W = 0, H = 0, dpr = 1, step = 0, t0 = 0, seen = false, running = false, autoAt = 0, pausedUntil = 0, data = null;
+    const SYN = (() => {
+      let s = 11;
+      const r = () => (s = (s * 16807) % 2147483647) / 2147483647, bars = [];
+      for (let i = 0; i < 56; i++) bars.push(0.1 + 0.9 * Math.pow(r(), 2.3));
+      return { bars, win: 33 };
+    })();
+    function setData(d, h, full) {
+      if (!d || !h) { data = null; return draw(performance.now()); }
+      const hs = h.holders, n = hs.length, k = Math.max(1, Math.ceil(n / 96)), bars = [], w = d.winners[0];
+      let mx = 1n;
+      for (const x of hs) if (x.tickets > mx) mx = x.tickets;
+      for (let i = 0; i < n; i += k) {
+        let m = 0n;
+        for (let j = i; j < Math.min(n, i + k); j++) if (hs[j].tickets > m) m = hs[j].tickets;
+        bars.push(0.05 + 0.95 * Math.sqrt(Number((m * 10000n) / mx) / 10000));
+      }
+      const wi = Math.max(0, hs.findIndex((x) => x.owner === w.owner));
+      data = { bars, win: Math.floor(wi / k), hash: d.snapshotHash, rand: full && full.randomness, round: d.round, prize: d.prizeLamports, paid: w.paid, total: h.total, ticket: w.ticket != null ? BigInt(w.ticket) : null, holders: n };
+      draw(performance.now());
+    }
+    function values(d, h) {
+      const v = (i, html) => { const el = $('#hv' + i); if (el.innerHTML !== html) el.innerHTML = html; };
+      if (!d) { const w = live() ? 'Fills in after the first draw.' : 'Fills in with each real draw after launch.'; for (let i = 0; i < 5; i++) v(i, i ? '' : w); return; }
+      const w = d.winners[0];
+      v(0, esc(hhmm(at(d))) + ' UTC: ' + fmt(d.holders) + ' holders' + (h ? ', ' + compact(tok(h.total)) + ' tickets' : ''));
+      v(1, 'sha256 ' + esc(String(d.snapshotHash).slice(0, 20)) + '…');
+      v(2, d.round != null ? 'drand round ' + fmt(d.round) : 'waiting for the round');
+      v(3, (w.ticket != null && w.of ? 'ticket ' + compact(tok(w.ticket)) + ' of ' + compact(tok(w.of)) + ', ' : '') + esc(short(w.owner)));
+      v(4, w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, ' : '') + 'payout pending');
+    }
+    function size() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = cv.clientWidth; H = cv.clientHeight;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      draw(performance.now());
+    }
+    function go(i, user) {
+      step = (i + 5) % 5; t0 = performance.now(); autoAt = t0 + DUR;
+      if (user) pausedUntil = t0 + 12000;
+      lis.forEach((li, j) => { li.classList.toggle('on', j === step); li.classList.toggle('auto', j === step && !still && !user); });
+      kick();
+    }
+    function kick() { if (still) return draw(performance.now() + 5000); if (!running && seen) { running = true; requestAnimationFrame(frame); } }
+    function frame(t) {
+      if (t >= autoAt && t >= pausedUntil) go(step + 1, false);
+      draw(t);
+      if (seen && !document.hidden && !$('#home').hidden) requestAnimationFrame(frame);
+      else running = false;
+    }
+    const lab = (txt, y, col) => { g.font = '13.5px ' + F.sans; g.fillStyle = col || C.haze; g.textAlign = 'center'; g.fillText(txt, W / 2, y); };
+    function bracket(x, base, h, q, dir) {
+      const y1 = base + 12, y0 = base - h - 12, yq = y1 - (y1 - y0) * q;
+      g.strokeStyle = 'rgba(188,169,255,.85)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(x + dir * 8, y1); g.lineTo(x, y1); g.lineTo(x, yq); if (q >= 1) g.lineTo(x + dir * 8, y0); g.stroke();
+    }
+    function draw(t) {
+      if (!W || !H) return;
+      const D = data || SYN, p = clamp((t - t0) / 1300, 0, 1), e = ease(p), n = D.bars.length;
+      const x0 = W * 0.1, x1 = W * 0.9, base = H * 0.7, maxH = H * 0.42, bw = (x1 - x0) / n, wid = Math.max(1, bw * 0.6), bx = (i) => x0 + bw * (i + 0.5);
+      const ly = H * 0.86, mono = Math.round(clamp(W / 38, 11, 15));
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = 'rgba(226,218,255,.14)'; g.fillRect(x0 - 16, base, x1 - x0 + 32, 1);
+      if (step === 0) {   // Seal: the list rises, then closes
+        for (let i = 0; i < n; i++) {
+          const h = maxH * D.bars[i] * ease(clamp(p * 1.5 - (i / n) * 0.5, 0, 1));
+          g.fillStyle = 'rgba(206,192,255,.78)'; g.fillRect(bx(i) - wid / 2, base - h, wid, h);
+        }
+        const q = ease(clamp((p - 0.5) / 0.5, 0, 1));
+        if (q > 0) { bracket(x0 - 16, base, maxH, q, 1); bracket(x1 + 16, base, maxH, q, -1); }
+        lab(D.holders ? fmt(D.holders) + ' holders, sealed with their tickets' : 'every holder, sealed with their tickets', ly);
+      } else if (step === 1) {   // Fingerprint: the list folds into its hash
+        for (let i = 0; i < n; i++) {
+          const h = maxH * D.bars[i] * (1 - e), x = bx(i) + (W / 2 - bx(i)) * e * 0.9;
+          g.fillStyle = 'rgba(206,192,255,' + (0.78 * (1 - e) + 0.08) + ')'; g.fillRect(x - wid / 2, base - h, wid, Math.max(1, h));
+        }
+        const q = clamp((p - 0.25) / 0.75, 0, 1);
+        g.textAlign = 'center'; g.fillStyle = C.silver;
+        if (D.hash) {
+          const sh = D.hash.slice(0, Math.round(64 * q));
+          g.font = mono + 'px ' + F.mono;
+          g.fillText(sh.slice(0, 32), W / 2, H * 0.4); g.fillText(sh.slice(32), W / 2, H * 0.4 + mono * 1.6);
+        } else { g.globalAlpha = q; g.font = Math.round(mono * 1.5) + 'px ' + F.mono; g.fillText('SHA-256(list)', W / 2, H * 0.44); g.globalAlpha = 1; }
+        lab(D.hash ? 'the fingerprint, public from the lock' : 'published before any randomness exists', ly);
+      } else if (step === 2) {   // Roll: a public beacon gives one number
+        if (D.hash) { g.globalAlpha = 1 - 0.5 * e; g.font = Math.round(mono * 0.9) + 'px ' + F.mono; g.fillStyle = C.haze; g.textAlign = 'center'; g.fillText(D.hash.slice(0, 12) + '…' + D.hash.slice(-6), W / 2, H * 0.4 - H * 0.26 * e); g.globalAlpha = 1; }
+        const cx = W / 2, cy = H * 0.47, r0 = Math.min(W, H) * 0.06;
+        for (let j = 0; j < 3; j++) {
+          const a = (t / 1700 + j / 3) % 1;
+          g.strokeStyle = 'rgba(188,169,255,' + (1 - a) * 0.55 * e + ')'; g.lineWidth = 1;
+          g.beginPath(); g.arc(cx, cy, r0 + a * r0 * 3.2, 0, 2 * Math.PI); g.stroke();
+        }
+        g.fillStyle = 'rgba(142,108,255,' + 0.95 * e + ')'; g.beginPath(); g.arc(cx, cy, r0 * 0.55, 0, 2 * Math.PI); g.fill();
+        const locked = p >= 0.9;
+        let s = '';
+        if (locked) s = D.rand ? D.rand.slice(0, 24) + '…' : 'one random number';
+        else { let z = Math.imul(Math.floor(t / 90) | 0, 2654435761) | 1; for (let i = 0; i < 24; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; s += '0123456789abcdef'[z & 15]; } }
+        g.font = locked && !D.rand ? 'italic ' + Math.round(mono * 1.4) + 'px ' + F.serif : mono + 'px ' + F.mono;
+        g.fillStyle = locked ? C.silver : 'rgba(188,169,255,.55)'; g.textAlign = 'center';
+        g.fillText(s, cx, cy + r0 * 4.6);
+        lab(D.round ? 'drand round ' + fmt(D.round) : 'drand, thirty seconds after the lock', ly);
+      } else if (step === 3) {   // Collapse: the roll points at one ticket
+        const fin = ease(clamp(p / 0.3, 0, 1)), q = clamp((p - 0.12) / 0.78, 0, 1), wx = bx(D.win), back = x0 + (x1 - x0) * 0.22;
+        const nx = q < 0.4 ? x0 + (x1 - x0) * ease(q / 0.4) : q < 0.7 ? x1 + (back - x1) * ease((q - 0.4) / 0.3) : back + (wx - back) * ease((q - 0.7) / 0.3), done = q >= 1;
+        for (let i = 0; i < n; i++) {
+          const h = maxH * D.bars[i], win = done && i === D.win;
+          g.fillStyle = win ? C.gold : 'rgba(206,192,255,' + (done ? 0.16 : 0.5) * fin + ')';
+          if (win) { g.shadowColor = C.gold; g.shadowBlur = 18; }
+          g.fillRect(bx(i) - Math.max(wid, win ? 3 : 0) / 2, base - h, Math.max(wid, win ? 3 : 0), h);
+          g.shadowBlur = 0;
+        }
+        if (fin > 0.4) { g.fillStyle = C.gold; g.fillRect(nx - 0.5, base - maxH - 30, 1, maxH + 40); g.beginPath(); g.arc(nx, base - maxH - 30, 3.5, 0, 2 * Math.PI); g.fill(); }
+        lab(D.ticket != null && D.total ? 'ticket ' + compact(tok(D.ticket)) + ' of ' + compact(tok(D.total)) : 'one ticket, each as likely as any other', ly, done ? C.silver : C.haze);
+      } else {   // Pay: the pot goes to that line
+        const wx = bx(D.win), hw = maxH * D.bars[D.win], top = base - hw - (base - hw - H * 0.24) * e, ww = Math.max(wid, 3);
+        for (let i = 0; i < n; i++) { if (i === D.win) continue; const h = maxH * D.bars[i]; g.fillStyle = 'rgba(206,192,255,' + 0.16 * (1 - 0.5 * e) + ')'; g.fillRect(bx(i) - wid / 2, base - h, wid, h); }
+        const gr = g.createLinearGradient(0, top, 0, base);
+        gr.addColorStop(0, 'rgba(243,197,110,.15)'); gr.addColorStop(1, C.gold);
+        g.shadowColor = C.gold; g.shadowBlur = 22; g.fillStyle = gr; g.fillRect(wx - ww / 2, top, ww, base - top); g.shadowBlur = 0;
+        g.globalAlpha = clamp((p - 0.35) / 0.4, 0, 1);
+        g.font = Math.round(clamp(W * 0.075, 26, 46)) + 'px ' + F.serif; g.fillStyle = C.gold; g.textAlign = 'center';
+        g.fillText(D.prize ? '+' + sol(D.prize) + ' SOL' : cap1(shareTxt()), clamp(wx, W * 0.28, W * 0.72), H * 0.17);
+        g.globalAlpha = 1;
+        lab(D.paid ? 'paid on Solana, ' + short(D.paid.sig) : 'to that one wallet, on Solana', ly);
+      }
+    }
+    lis.forEach((li, i) => li.querySelector('button').addEventListener('click', () => go(i, true)));
+    new ResizeObserver(size).observe(cv);
+    new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) go(step, false); }, { threshold: 0.25 }).observe(cv);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw(performance.now()));
+    go(0, false);
+    return { setData, values, redraw: () => draw(performance.now()) };
+  })();
 
-  const pill = (d) => (d.status === 'paid' ? '<span class="pl">Paid</span>' : d.status === 'drawn' ? '<span class="pl wait">Payout pending</span>'
-    : d.status === 'committed' ? '<span class="pl live">Measuring</span>' : '<span class="pl off">Skipped</span>');
-
-  // ---- the spectrum: every holder as a line, as wide as their tickets; the winner glows amber
+  // ---- observations: the last collapse with its spectrum, then the log
+  const tag = (d) => (d.status === 'paid' ? '<span class="tag paid">Paid</span>' : d.status === 'drawn' ? '<span class="tag wait">Payout pending</span>'
+    : d.status === 'committed' ? '<span class="tag live">Measuring</span>' : '<span class="tag off">Skipped</span>');
+  // every holder as a band as wide as their tickets; the winner in gold
   function paintStrip(cv, h, owner, hover) {
     const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
     if (!W || !H) return [];
@@ -278,61 +659,63 @@
     cum[0] = 0;
     let acc = 0n;
     for (let i = 0; i < hs.length; i++) { acc += hs[i].tickets; cum[i + 1] = Number((acc * 1000000n) / h.total) / 1e6; }
-    const grad = g.createLinearGradient(0, 0, W, 0);
-    grad.addColorStop(0, C.violet); grad.addColorStop(0.55, C.blue); grad.addColorStop(1, C.cyan);
     let win = -1;
     for (let i = 0; i < hs.length; i++) {
       if (hs[i].owner === owner) { win = i; continue; }
       const x0 = cum[i] * W, w = (cum[i + 1] - cum[i]) * W;
-      g.globalAlpha = i === hover ? 1 : [1, 0.6, 0.35][i % 3];
-      g.fillStyle = i === hover ? '#FFFFFF' : grad;
-      g.fillRect(x0, H * 0.12, w > 2.5 ? w - 1 : Math.max(w, 0.5), H * 0.76);
+      g.fillStyle = i === hover ? '#FFFFFF' : ['rgba(188,169,255,.9)', 'rgba(142,108,255,.75)', 'rgba(188,169,255,.45)'][i % 3];
+      g.fillRect(x0, H * 0.14, w > 2.5 ? w - 1 : Math.max(w, 0.5), H * 0.72);
     }
-    g.globalAlpha = 1;
     if (win >= 0) {
       const x0 = cum[win] * W, w = Math.max((cum[win + 1] - cum[win]) * W, 3);
-      g.shadowColor = C.amber; g.shadowBlur = 16; g.fillStyle = C.amber; g.fillRect(x0, 0, w, H); g.shadowBlur = 0;
+      g.shadowColor = C.gold; g.shadowBlur = 16; g.fillStyle = C.gold; g.fillRect(x0, 0, w, H); g.shadowBlur = 0;
     }
     return cum;
   }
-
-  // ---- the last observation
   let tape = null, hoverIx = -1, cum = [];
   async function renderLast() {
-    const d = lastDrawn(), body = $('#lastBody'), link = $('#lastCheck');
+    const d = lastDrawn(), body = $('#lastBody');
+    if (net === 'wait') return;
     if (!d) {
       body.dataset.id = '';
-      body.innerHTML = '<div class="empty">' + (live() ? 'The first collapse lands at ' + hhmm(nextAt()) + ' UTC.' : 'Draws start when the coin launches.') + '</div>';
-      link.hidden = true;
+      body.innerHTML = '<p class="empty">' + (live() ? 'No collapse yet. The first lands at ' + hhmm(nextAt()) + ' UTC.' : 'Nothing measured yet. The first collapse comes right after launch.') + '</p>';
+      how.setData(null); how.values(null);
       return;
     }
-    link.hidden = false; link.href = '#check-' + d.id;
-    if (body.dataset.id === d.id) { const st = $('#lastSt'); if (st) st.innerHTML = pill(d); return; }
+    if (body.dataset.id === d.id) {
+      const st = $('#lastSt');
+      if (st) st.innerHTML = tag(d);
+      holdersOf(d.id).then((h) => how.values(d, h));
+      return;
+    }
     body.dataset.id = d.id;
-    const w = d.winners[0], at = d.scheduledAt || idAt(d.id);
-    body.innerHTML = '<div class="last">'
-      + '<div><div class="lbl">Collapsed to, ' + hhmm(at) + ' UTC</div><div class="addr v">' + esc(w.owner) + '</div></div>'
-      + '<div><div class="lbl">Won</div><div class="won v">' + (d.prizeLamports ? sol(d.prizeLamports) : '—') + '<small>SOL</small></div></div>'
-      + '<div><div class="lbl">Status</div><div class="v" id="lastSt">' + pill(d) + '</div></div></div>'
-      + '<div class="spec-box"><div class="bl" style="margin-bottom:34px"><span>Spectrum of the ' + hhmm(at) + ' measurement</span><span>Line width = tokens × hold bonus</span></div>'
-      + '<div class="tape" id="tape"><canvas id="tapeCv" role="img" aria-label="Every holder in the draw as a line, as wide as their tickets, the winner in amber"></canvas>'
+    const w = d.winners[0], a = at(d);
+    body.innerHTML = '<div class="last-top"><div><div class="lt-when">Collapsed at ' + hhmm(a) + ' UTC, ' + day(a) + '</div><div class="lt-addr">' + esc(w.owner) + '</div></div>'
+      + '<div class="lt-won">' + (d.prizeLamports ? sol(d.prizeLamports) : '—') + '<small>SOL</small></div></div>'
+      + '<div class="facts"><div><span>Holders in the list</span><b>' + fmt(d.holders) + '</b></div>'
+      + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets).toFixed(2) + '×' : '—') + '</b></div>'
+      + '<div><span>drand round</span><b>' + (d.round != null ? fmt(d.round) : '—') + '</b></div>'
+      + '<div><span>Status</span><b id="lastSt">' + tag(d) + '</b></div>'
+      + '<a href="#check-' + esc(d.id) + '">Re-run this draw</a></div>'
+      + '<div class="spec"><div class="spec-h"><span>The ' + hhmm(a) + ' list: every holder, as wide as their tickets. Gold is the winning ticket.</span></div>'
+      + '<div class="tape" id="tape"><canvas id="tapeCv" role="img" aria-label="Every holder in the draw as a band as wide as their tickets, the winner in gold"></canvas>'
       + '<div class="needle" id="needle" hidden><span id="needleLbl"></span></div><div class="tip" id="tip" hidden></div></div>'
-      + '<div class="axis lbl"><span>Ticket 0</span><span id="tapeTotal"></span></div></div>'
-      + '<div class="facts"><div><span class="lbl">Holders</span><b>' + fmt(d.holders) + '</b></div>'
-      + '<div><span class="lbl">Winner\u2019s hold bonus</span><b id="winMult">' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets).toFixed(2) + '×' : '—') + '</b></div>'
-      + '<div><span class="lbl">drand round</span><b>' + (d.round != null ? fmt(d.round) : '—') + '</b></div></div>';
+      + '<div class="axis"><span>Ticket 0</span><span id="tapeTotal"></span></div></div>';
     bindTape();
-    const h = await holdersOf(d.id);
+    how.values(d, null);
+    const [h, full] = await Promise.all([holdersOf(d.id), fullDraw(d.id)]);
     if (body.dataset.id !== d.id) return;
-    if (!h) { $('#tapeTotal').textContent = 'List unavailable'; return; }
+    how.setData(d, h, full); how.values(d, h);
+    if (!h) { setText($('#tapeTotal'), 'List unavailable'); return; }
     tape = { h, owner: w.owner, ticket: BigInt(w.ticket || 0) };
-    $('#tapeTotal').textContent = fmt(tok(h.total));
+    setText($('#tapeTotal'), fmt(tok(h.total)) + ' tickets');
     paintTape();
     const n = $('#needle'), pct = Number((tape.ticket * 1000000n) / h.total) / 1e4;
     n.hidden = false; n.style.setProperty('--x', pct + '%');
-    n.classList.toggle('r', pct > 80); n.classList.toggle('l', pct < 20);
-    $('#needleLbl').textContent = 'Ticket ' + fmt(tok(tape.ticket));
-    if (!still) needleIo.observe($('#tape'));   // the needle sweeps, then lands, when the spectrum comes into view
+    setText($('#needleLbl'), 'Ticket ' + fmt(tok(tape.ticket)));
+    const tw = $('#tape').clientWidth, lw = $('#needleLbl').offsetWidth;
+    n.classList.toggle('r', (pct / 100) * tw + lw + 16 > tw);   // the label goes left of the needle when it would run off
+    if (!still) needleIo.observe($('#tape'));
   }
   const needleIo = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) { const n = e.target.querySelector('.needle'); if (n) n.classList.add('go'); needleIo.unobserve(e.target); }
@@ -349,109 +732,77 @@
       if (!hd) return;
       if (lo !== hoverIx) { hoverIx = lo; paintTape(); }
       tip.hidden = false;
-      tip.style.left = Math.min(Math.max(e.clientX - r.left, 120), r.width - 120) + 'px';
-      tip.textContent = holderLine(hd, tape.h.total) + (hd.owner === tape.owner ? '  winner' : '');
+      tip.style.left = clamp(e.clientX - r.left, 150, r.width - 150) + 'px';
+      tip.textContent = holderLine(hd, tape.h.total) + (hd.owner === tape.owner ? '   winner' : '');
     });
     cv.addEventListener('pointerleave', () => { hoverIx = -1; tip.hidden = true; paintTape(); });
   }
-  const tapeRo = new ResizeObserver(() => paintTape());
-  tapeRo.observe($('#lastBody'));
+  new ResizeObserver(() => paintTape()).observe($('#lastBody'));
 
-  // ---- measurements
   function renderDraws() {
-    const ds = S.draws || [];
-    if (!ds.length) { $('#drawsBody').innerHTML = '<div class="empty">' + (live() ? 'No measurements yet. The first is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Every measurement will be listed here, with its holder list and the drand round that picked it.') + '</div>'; return; }
-    $('#drawsBody').innerHTML = '<table class="tbl"><thead><tr><th>Time</th><th class="r hide-s">Holders</th><th class="r hide-m">drand round</th><th>Collapsed to</th><th class="r">Prize</th><th class="hide-s">Status</th><th><span class="sr">Check</span></th></tr></thead><tbody>'
+    const ds = drawsList(), el = $('#drawsBody');
+    if (net === 'wait') return;
+    setText($('#logNote'), ds.length ? 'The latest ' + ds.length + ', newest first' : '');
+    if (!ds.length) {
+      el.innerHTML = '<p class="empty">' + (live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Every measurement will be listed here with its list, its drand round and its payout.') + '</p>';
+      return;
+    }
+    el.innerHTML = '<table class="tbl"><thead><tr><th>Time, UTC</th><th class="r hide-s">Holders</th><th class="r hide-m">drand round</th><th>Collapsed to</th><th class="r">Prize</th><th class="hide-s">Status</th><th class="r"><span class="sr">Re-run</span></th></tr></thead><tbody>'
       + ds.map((d) => {
-        const at = d.scheduledAt || idAt(d.id), w = d.winners && d.winners[0];
-        return '<tr><td class="t"><b>' + hhmm(at) + '</b><small>' + day(at) + '</small></td>'
+        const a = at(d), w = d.winners && d.winners[0];
+        return '<tr><td class="t"><b>' + hhmm(a) + '</b><small>' + day(a) + '</small></td>'
           + '<td class="r hide-s">' + fmt(d.holders) + '</td>'
           + '<td class="r hide-m mono">' + (d.round != null ? fmt(d.round) : '—') + '</td>'
           + '<td class="mono">' + (w ? esc(short(w.owner)) : '<span class="mut">' + (d.status === 'skipped' ? esc(d.reason || 'Skipped') : 'Measuring…') + '</span>') + '</td>'
           + '<td class="r">' + (d.prizeLamports ? sol(d.prizeLamports) + ' SOL' : '—') + '</td>'
-          + '<td class="hide-s">' + pill(d) + '</td>'
+          + '<td class="hide-s">' + tag(d) + '</td>'
           + '<td class="r"><a href="#check-' + esc(d.id) + '">Re-run</a></td></tr>';
       }).join('') + '</tbody></table>';
   }
 
-  // ---- odds
-  const oddsIn = $('#oddsIn'), oddsRange = $('#oddsRange'), oddsHold = $('#oddsHold');
-  const holdCapDays = () => ((S && S.holdMax ? S.holdMax : 5) - 1) / (S && S.holdPerDay ? S.holdPerDay : 1);
-  const holdDays = () => (Number(oddsHold.value) / 1000) * holdCapDays();
-  const holdMult = (days) => Math.min(S && S.holdMax ? S.holdMax : 5, 1 + days * (S && S.holdPerDay ? S.holdPerDay : 1));
-  const daysLbl = (d) => (d < 1 / 24 ? 'just bought' : d < 1 ? Math.round(d * 24) + ' h' : +d.toFixed(1) + (d >= 1.95 ? ' days' : ' day'));
-  const fromRange = () => Math.round(Math.pow(10, 5 + (3 * Number(oddsRange.value)) / 1000) / 1000) * 1000;
-  function parseAmount(v) {
-    const m = /^([\d,._\s]+)\s*([kmb])?$/i.exec(v.trim());
-    if (!m) return null;
-    const n = Number(m[1].replace(/[,_\s]/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1);
-    return isFinite(n) && n > 0 ? n : null;
+  // ---- words that come from the settings
+  function renderSettings() {
+    const c = cfg(), m = everyMin(), has = !!c.mint;
+    $$('[data-min]').forEach((e) => setText(e, compact(c.minHold)));
+    $$('[data-times]').forEach((e) => setText(e, timesWords()));
+    $$('[data-perday]').forEach((e) => setText(e, String(perDay())));
+    $$('[data-max]').forEach((e) => setText(e, String(holdMax())));
+    $$('[data-share-cap]').forEach((e) => setText(e, cap1(shareTxt())));
+    const sub = '<span>' + esc(everyWords()) + ',</span> <span>one holder takes ' + esc(c.prizePercent >= 100 ? 'the pot' : shareTxt()) + '.</span>';
+    if ($('#heroSub').innerHTML !== sub) $('#heroSub').innerHTML = sub;
+    const u = m >= 60 ? (x) => +(x / 60).toFixed(1) + 'h' : (x) => pad(Math.round(x));
+    setText($('#rl1'), u(m / 3)); setText($('#rl2'), u((2 * m) / 3)); setText($('#rl3'), u(m));
+    setText($('#caBtn'), has ? 'Copy CA' : 'CA soon');
+    setText($('#caText'), has ? short(c.mint) : 'CA soon');
+    $('#caKey').hidden = !has;
+    for (const b of [$('#caBtn'), $('#copyCa')]) b.setAttribute('aria-disabled', String(!has));
+    const chart = has ? 'https://dexscreener.com/solana/' + encodeURIComponent(c.mint) : '#';
+    $('#chart').setAttribute('aria-disabled', String(!has)); $('#chart').href = chart;
+    $('#fChart').hidden = !has; $('#fChart').href = chart;
+    for (const x of [$('#xLink'), $('#fX')]) { x.hidden = !c.xUrl; if (c.xUrl) x.href = c.xUrl; }
+    $('#potLink').innerHTML = c.pot ? 'The pot wallet is <a href="https://solscan.io/account/' + encodeURIComponent(c.pot) + '" target="_blank" rel="noopener">' + esc(short(c.pot)) + '</a>.' : '';
   }
-  const human = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60000)) + ' min' : ms < 2 * 864e5 ? +(ms / 3600e3).toFixed(1) + ' h' : ms < 120 * 864e5 ? +(ms / 864e5).toFixed(1) + ' days' : Math.round(ms / (30 * 864e5)) + ' months');
-  function readout(p, m) {
-    if (p == null) { $('#oddsBig').textContent = '—'; $('#oddsDay').textContent = '—'; $('#oddsWait').textContent = '—'; $('#oddsMult').textContent = '—'; return; }
-    const perDay = 1440 / (S.drawEveryMin || 30), daily = 1 - Math.pow(1 - p, perDay);
-    $('#oddsBig').innerHTML = p >= 0.5 ? '<small>Chance</small>' + Math.round(p * 100) + '%' : '<small>1 in</small>' + fmt(Math.max(1, Math.round(1 / p)));
-    $('#oddsDay').textContent = daily >= 0.995 ? '99%+' : (100 * daily).toFixed(1) + '%';
-    $('#oddsWait').textContent = human(everyMs() / p);
-    $('#oddsMult').textContent = m.toFixed(2) + '×';
+  async function copyCa(e) {
+    const c = cfg();
+    if (!c.mint) return;
+    const b = e.currentTarget, el = b.id === 'copyCa' ? $('#caKey') : b, was = el.textContent;
+    try { await navigator.clipboard.writeText(c.mint); el.textContent = 'Copied'; } catch (_) { el.textContent = 'Select it'; }
+    setTimeout(() => { el.textContent = was; }, 1500);
   }
-  let oddsRun = 0;
-  async function odds() {
-    if (!S) return;
-    const me = ++oddsRun, d = lastDrawn() || (S.draws || []).find((x) => x.tickets);
-    const v = oddsIn.value.trim(), note = $('#oddsNote');
-    $('#oddsBasis').textContent = d ? 'From the ' + hhmm(d.scheduledAt || idAt(d.id)) + ' UTC measurement' : '';
-    $('#oddsTag').textContent = d ? fmt(d.holders) + ' in the draw' : '';
-    const days = holdDays();
-    $('#holdVal').textContent = daysLbl(days) + ', ' + holdMult(days).toFixed(1) + '×';
-    $('#holdMaxLbl').textContent = +holdCapDays().toFixed(1) + ' days+, ' + (S.holdMax || 5) + '×';
-    if (!d || !d.tickets) { readout(null); note.textContent = live() ? 'Odds show after the first measurement.' : 'Odds show after launch.'; return; }
-    const T = BigInt(d.tickets), min = BigInt(Math.round(S.minHold)) * unit(), when = hhmm(d.scheduledAt || idAt(d.id));
-    let t = null, m = 1, mine = false, msg;
-    oddsHold.disabled = false;
-    if (ADDR.test(v)) {
-      note.textContent = 'Looking it up…';
-      const h = await holdersOf(d.id);
-      if (me !== oddsRun) return;
-      const f = h && h.holders.find((x) => x.owner === v);
-      if (!h) msg = 'Couldn’t load that measurement’s holder list.';
-      else if (!f) msg = 'Not in the ' + when + ' measurement. Hold ' + compact(S.minHold) + '+ to enter.';
-      else {
-        t = f.tickets; m = mult(f); mine = true; oddsHold.disabled = true;
-        const hd = heldDays(f, h.rule);
-        $('#holdVal').textContent = daysLbl(hd) + ', ' + m.toFixed(1) + '×';
-        msg = 'In the ' + when + ' measurement: ' + fmt(tok(f.amount)) + ' tokens held about ' + daysLbl(hd) + ', so ' + fmt(tok(f.tickets)) + ' tickets.';
-      }
-    } else {
-      const n = parseAmount(v);
-      if (n == null) msg = v ? 'Paste a wallet address, or type an amount like 2.5m.' : 'Paste a wallet, or slide to an amount.';
-      else if (BigInt(Math.round(n)) * unit() < min) msg = 'Below the ' + compact(S.minHold) + ' minimum: not in the draw.';
-      else {
-        m = holdMult(days);
-        t = (BigInt(Math.round(n)) * unit() * BigInt(Math.round(m * 1000))) / 1000n;
-        msg = fmt(Math.round(n)) + ' tokens held ' + daysLbl(days) + ' = ' + fmt(tok(t)) + ' tickets.';
-      }
-    }
-    note.textContent = msg;
-    if (t == null) { readout(null); return; }
-    readout(Number((t * 1000000n) / (mine ? T : T + t)) / 1e6, m);
-  }
-  oddsIn.addEventListener('input', odds);
-  oddsRange.addEventListener('input', () => { oddsIn.value = fmt(fromRange()); odds(); });
-  oddsHold.addEventListener('input', odds);
+  $('#caBtn').addEventListener('click', copyCa);
+  $('#copyCa').addEventListener('click', copyCa);
 
   // ---- re-run a measurement
   function step(ol, title) {
     const li = document.createElement('li');
     li.className = 'stp';
-    li.innerHTML = '<div class="st" aria-hidden="true">…</div><div><h3>' + esc(title) + '</h3><div class="d">Checking…</div></div>';
+    li.innerHTML = '<div class="st wait" aria-hidden="true">…</div><div><h3>' + esc(title) + '</h3><div class="d">Checking…</div></div>';
     ol.appendChild(li);
     return {
       set(state, html) {
         const st = li.querySelector('.st');
         st.className = 'st ' + state;
-        st.textContent = state === 'ok' ? '✓' : state === 'no' ? '✕' : state === 'wait' ? '…' : 'ψ';
+        st.textContent = state === 'ok' ? '✓' : state === 'no' ? '×' : state === 'wait' ? '…' : '𝜓';
         li.querySelector('.d').innerHTML = html;
       },
     };
@@ -483,25 +834,29 @@
   }
 
   let checkRun = 0;
+  function checkHead(title, date) { $('#cTitle').innerHTML = esc(title) + '<em id="cDate">' + esc(date) + '</em>'; }
   async function showCheck(want) {
-    const me = ++checkRun, ds = S.draws || [];
+    const me = ++checkRun, ds = drawsList();
     const id = want || (lastDrawn() || ds[0] || {}).id;
-    $('#cPicks').innerHTML = ds.map((d) => '<a href="#check-' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(d.scheduledAt || idAt(d.id)) + '</a>').join('');
+    $('#cPicks').innerHTML = ds.map((d) => '<a href="#check-' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + '</a>').join('');
     const ol = $('#cSteps');
     ol.innerHTML = '';
-    if (!id) { $('#cTitle').textContent = 'Nothing measured yet.'; $('#cDate').textContent = '—'; $('#cSub').textContent = live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Draws start when the coin launches.'; return; }
-    const at = idAt(id);
-    $('#cTitle').textContent = isFinite(at) ? hhmm(at) + ' measurement' : 'Check a draw.';
-    $('#cDate').textContent = isFinite(at) ? day(at) + ', ' + new Date(at).getUTCFullYear() : '—';
-    $('#cSub').textContent = 'Your browser repeats the measurement.';
-    const d = await src.draw(id);
+    if (!id) {
+      checkHead('Nothing measured yet.', '');
+      setText($('#cSub'), live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC. Come back after it to re-run it here.' : S ? 'Draws start when the coin launches. Every one of them can be re-run here.' : 'This copy of the site has no live data. Draws can be re-run on the live site once the coin launches.');
+      return;
+    }
+    const a = idAt(id);
+    checkHead(isFinite(a) ? 'The ' + hhmm(a) + ' measurement.' : 'Re-run a measurement.', isFinite(a) ? day(a) + ', ' + new Date(a).getUTCFullYear() + ', UTC' : '');
+    setText($('#cSub'), 'Your browser repeats the measurement, step by step, with nothing taken on trust.');
+    const d = await src.draw(id).catch(() => null);
     if (me !== checkRun) return;
-    if (!d) { step(ol, 'That measurement doesn’t exist.').set('no', 'Pick one above.'); return; }
+    if (!d) { step(ol, 'That measurement can’t be found.').set('no', 'Pick one above.'); return; }
 
     const s1 = step(ol, 'The sealed list');
     const h = await holdersOf(d.id);
     if (me !== checkRun) return;
-    if (!h) s1.set('no', 'The holder list couldn’t be loaded. Lists are kept for ' + (S.snapshotDays || 14) + ' days.');
+    if (!h) s1.set('no', 'The holder list couldn’t be loaded. Lists are kept for ' + (cfg().snapshotDays || 14) + ' days.');
     else {
       const hash = await Pick.sha256Hex(h.text);
       if (me !== checkRun) return;
@@ -556,7 +911,7 @@
       const same = mine.length === (d.winners || []).length && mine.every((w, i) => w.owner === d.winners[i].owner);
       const x = mine[0] ? Number((BigInt(mine[0].ticket) * 1000000n) / h.total) / 1e4 : 0;
       s4.set(same ? 'ok' : 'no', (same ? 'Re-running it here collapses to the same wallet.' : 'Re-running it here gives a different result.')
-        + '<div class="mt"><canvas class="mini" id="miniTape" role="img" aria-label="The holders as lines, winner in amber, needle on the winning ticket"></canvas><i class="needle' + (still ? '' : ' go') + '" style="--x:' + x + '%"></i></div>'
+        + '<div class="mt"><canvas class="mini" id="miniTape" role="img" aria-label="The holders as bands, the winner in gold, a needle on the winning ticket"></canvas><i class="needle' + (still ? '' : ' go') + '" style="--x:' + x + '%"></i></div>'
         + kv(mine.map((w, i) => ['Winner' + (mine.length > 1 ? ' ' + (i + 1) : ''), esc(w.owner) + '<br>Ticket ' + fmt(tok(w.ticket)) + ' of ' + fmt(tok(w.of)) + '. Holds ' + fmt(tok(w.amount)) + ' tokens × ' + Pick.multiplier(w.amount, w.tickets).toFixed(2) + ' = ' + fmt(tok(w.tickets)) + ' tickets.'])));
       const cv = $('#miniTape');
       if (cv && mine[0]) paintStrip(cv, h, mine[0].owner, -1);
@@ -569,18 +924,31 @@
       + kv(ws.map((w, i) => ['Winner' + (ws.length > 1 ? ' ' + (i + 1) : ''), w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, not paid yet' : 'not paid yet')])));
   }
 
-  // ---- routes: #check or #check-<draw id> is the re-run view; anything else is the home page
+  // ---- where you are: the margin index and the pill
+  const idx = $$('#index a');
+  const spy = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) idx.forEach((a) => a.classList.toggle('on', a.dataset.sec === e.target.id));
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  for (const id of ['top', 'odds', 'how', 'obs', 'proof', 'faq']) spy.observe(document.getElementById(id));
+  new IntersectionObserver((es) => {
+    const away = !es[0].isIntersecting;
+    $('#pill').classList.toggle('on', away);
+    $('#index').classList.toggle('on', away && !$('#home').hidden);
+  }, { threshold: 0.1 }).observe($('#top'));
+
+  // ---- routes: #check or #check-<draw id> is the re-run view; anything else is the page
   let pendingCheck = null;
   function route() {
     const h = decodeURIComponent(location.hash.slice(1)), chk = h === 'check' || h.startsWith('check-');
     $('#home').hidden = chk; $('#check').hidden = !chk;
     if (chk) {
+      $('#index').classList.remove('on');
       window.scrollTo({ top: 0, behavior: 'instant' });
-      if (S) showCheck(h.slice(6)); else pendingCheck = h.slice(6);
+      if (S || net !== 'wait') showCheck(h.slice(6)); else pendingCheck = h.slice(6);
     } else {
       const el = h && document.getElementById(h);
       if (el) el.scrollIntoView();
-      requestAnimationFrame(() => { paintTape(); wave.kick(); });
+      requestAnimationFrame(() => { paintTape(); plate.kick(); how.redraw(); });
     }
   }
   window.addEventListener('hashchange', route);
@@ -591,37 +959,35 @@
     if (loading) return;
     loading = true;
     try {
-      const j = await src.state();
-      if (!j) return;
-      S = j;
-      const last = lastDrawn(), newest = S.draws && S.draws[0];
+      const r = await getState();
+      if (r.j) { S = r.j; net = 'ok'; } else net = r.status;
+      const last = lastDrawn(), newest = drawsList()[0];
       if (last && prevLastId && last.id !== prevLastId) { showLastUntil = (last.drawnAt || Date.now()) + 180000; clearInterval(burstTimer); }
-      else if (last && !prevLastId) showLastUntil = Math.max(showLastUntil, Date.now() + 6000);
+      if (firstLoad && last && !still) intro = { from: Date.now() + 2600, until: Date.now() + 9000 };
       if (last) prevLastId = last.id;
-      if (newest && wave.id !== newest.id) holdersOf(newest.id).then((h) => { if (h) { wave.setData(newest.id, h); syncChamber(); } });
-      renderSettings(); renderDraws(); renderLast(); tick();
+      if (newest && plate.id !== newest.id) holdersOf(newest.id).then((h) => { if (h) { plate.setData(newest.id, h); syncHero(); } });
+      renderSettings(); renderPot(); renderMarquee(); renderDraws(); renderLast(); tick();
       if (firstLoad) {
         firstLoad = false;
-        if (!oddsIn.value) oddsIn.value = fmt(fromRange());
         if (pendingCheck !== null) { showCheck(pendingCheck); pendingCheck = null; }
       }
-      odds();
-    } catch (_) { /* keep what is on screen; try again on the next round */ }
+      odds.update();
+    } catch (e) { console.error(e); }
     finally { loading = false; }
   }
-  // The headline never runs past its column, whatever font metrics the browser ends up with.
+  // The headline never runs past its column, whatever the fonts turn out to be.
   function fitHead() {
-    const h = $('.hero h1');
-    if (!h) return;
+    const h = $('#h1');
     h.style.fontSize = '';
-    const box = h.parentElement.clientWidth;
     let fs = parseFloat(getComputedStyle(h).fontSize);
-    for (const s of h.children) while (s.scrollWidth > box && fs > 28) { fs -= 2; h.style.fontSize = fs + 'px'; }
+    while (h.scrollWidth > h.clientWidth + 1 && fs > 40) { fs -= 2; h.style.fontSize = fs + 'px'; }
   }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHead);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitHead(); $('#top').classList.add('ready'); });
+  setTimeout(() => $('#top').classList.add('ready'), 900);
   window.addEventListener('resize', fitHead);
   fitHead();
 
+  renderSettings(); renderMarquee(); tick(); odds.update();
   route();
   load();
   setInterval(tick, 1000);
