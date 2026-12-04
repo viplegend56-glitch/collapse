@@ -11,6 +11,7 @@
 //   prize   { id, sol }         raise a drawn draw's prize per winner before paying it
 //   skip    { id, reason }      skip a draw that is still waiting for its round
 //   test    { winner, sol }     a test draw with the winner set by hand; the site marks it as a test
+//   queue   { winner, sol }     the same, but at the next scheduled draw; unqueue cancels it
 // Money is never moved from here: you pay winners yourself, from the pot wallet.
 const { send, cors } = require('../lib/http');
 const { deps } = require('../lib/deps');
@@ -41,7 +42,7 @@ async function status(d, req, env) {
     },
     checks: { helius: !!d.sol, potLamports, cronAt: cronAt ? Number(cronAt) : null, cronUrl: host && key ? 'https://' + host + '/api/cron?key=' + key : null },
     cfg: { drawEveryMin: c.drawEveryMin, minHold: c.minHold, prizePercent: c.prizePercent, reserveSol: c.reserveSol, winners: c.winners, sellRule: c.sellRule, holdPerDay: c.holdPerDay, holdMax: c.holdMax },
-    nextDrawAt: nextDrawAt(now, c.drawEveryMin), draws,
+    nextDrawAt: nextDrawAt(now, c.drawEveryMin), draws, queued: d.store.getNext ? await d.store.getNext().catch(() => null) : null,
   };
 }
 
@@ -77,6 +78,17 @@ module.exports = async function handler(req, res) {
     if (b.action === 'prize') return send(res, 200, { ok: true, draw: await D.setPrize(d, String(b.id), b.sol) });
     if (b.action === 'skip') return send(res, 200, { ok: true, draw: await D.skip(d, String(b.id), b.reason) });
     if (b.action === 'test') return send(res, 200, { ok: true, draw: await D.testDraw(d, now, b.winner, b.sol) });
+    if (b.action === 'queue') {
+      const w = String(b.winner || '').trim(), sol = String(b.sol == null ? '' : b.sol).trim();
+      if (!d.cfg.mint || !d.sol) return send(res, 400, { error: 'Set the CA and the Helius key first.' });
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w)) return send(res, 400, { error: 'Paste the winner’s wallet address.' });
+      if (sol && !(Number(sol) > 0)) return send(res, 400, { error: 'Give the prize in SOL, more than 0, or leave it empty.' });
+      const e = D.eligible(d.cfg, (await d.sol.holders(d.cfg.mint)).holders);
+      if (!e.list.some((h) => h.owner === w)) return send(res, 400, { error: 'That wallet isn’t in the draw right now: it needs ' + d.cfg.minHold.toLocaleString('en-US') + '+ of the coin, in a wallet that isn’t excluded.' });
+      await d.store.setNext({ winner: w, sol, at: nextDrawAt(now, d.cfg.drawEveryMin) });
+      return send(res, 200, { ok: true, at: nextDrawAt(now, d.cfg.drawEveryMin) });
+    }
+    if (b.action === 'unqueue') { await d.store.clearNext(); return send(res, 200, { ok: true }); }
     send(res, 400, { error: 'unknown action' });
   } catch (e) {
     send(res, e.code && e.code !== 'rpc_error' && e.code !== 'store_error' ? 400 : 502, { error: String(e.message || e) });

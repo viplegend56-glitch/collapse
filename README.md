@@ -32,15 +32,19 @@ The site is themed around quantum collapse, but the randomness is drand, and the
 
 ## Put it online (Vercel)
 
-The draws run in Vercel functions (`api/`). GitHub Pages and other static hosts only serve the files:
-there `/api/state` answers 404, and the page stays in its before-launch state with no clock, pot or
-draws. If your domain points at GitHub Pages, move it to the Vercel project (Vercel, Settings,
-Domains) and turn Pages off.
+Two places, one repository:
+
+- **GitHub Pages** serves the site at your domain (`CNAME`), as before. The pages read the draws from
+  the Vercel address in each page's `<meta name="api">` (set in `pages.py`, now
+  `https://collapse-virid.vercel.app`; change it there if the Vercel address changes).
+- **Vercel** runs the draws (`api/`) and shows the **admin panel at the root of its link**
+  (`https://collapse-virid.vercel.app`): its build copies `admin.html` in as the home page, so the
+  site itself is not served there. `admin.html` opened anywhere else sends you to the Vercel link.
 
 1. Upload this folder to a GitHub repository and import it in Vercel (no build settings).
 2. Vercel, Storage: add **Upstash Redis** (free) and connect it to the project, then redeploy. It
    adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` by itself. Everything else is set in the panel.
-3. Open **`/admin`** straight away and set its password (12+ characters): until one is set, whoever
+3. Open the **Vercel link** straight away and set the panel's password (12+ characters): until one is set, whoever
    opens the page first can set it. Then paste the **pot wallet** (its address), the **CA** and your
    **Helius API key**, and save. Each is checked first: the key has to answer, the CA has to be a token
    (its decimals and name are read from the chain), the pot has to be a wallet. Anything that looks

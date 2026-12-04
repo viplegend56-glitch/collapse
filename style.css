@@ -502,6 +502,10 @@ details summary{cursor:pointer}
 /* draws: winners written as the state each draw collapsed to; a test draw says it was set by hand */
 .tbl .kt.won .m{color:var(--gold)}
 .tag.test{color:#FF9DB0}
+.tbl a.tx,.facts a.tx{color:var(--gold);text-decoration-color:rgba(243,197,110,.4);text-underline-offset:4px;font-size:13px;margin-left:6px}
+.facts a.tx{margin:0;font:400 27px/1.1 var(--serif)}
+.show-s{display:none}
+.plate-mark .pd{display:block;font:italic 13px var(--serif);color:var(--gold);margin-top:4px}
 
 /* moving between pages: the old one decoheres, the new one comes into focus */
 .top{view-transition-name:site-top}
@@ -511,6 +515,7 @@ details summary{cursor:pointer}
 @keyframes recohere{from{opacity:0;filter:blur(12px)}}
 main:focus{outline:none}
 
+@media (max-width:640px){.tbl .show-s{display:block}}
 @media (max-width:860px){
   .band{order:1;height:132px;margin:2px 0 6px}
   .readout{order:2}

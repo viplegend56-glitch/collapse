@@ -35,20 +35,22 @@
     relays: ['https://api.drand.sh', 'https://drand.cloudflare.com', 'https://api2.drand.sh'], lib: 'https://cdn.jsdelivr.net/npm/drand-client@1/+esm' };
   const timeOf = (r) => (DRAND.genesis + (r - 1) * DRAND.period) * 1000;
 
-  // ---- data: the site's API. 404 means there is no API on this host (a static copy, before
-  // launch); anything else that fails means it isn't answering right now.
+  // ---- data: the site's API, on Vercel (the pages themselves are on GitHub Pages; the address is in
+  // each page's <meta name="api">). 404 means there is no API there; anything else that fails means it
+  // isn't answering right now.
+  const API = /^(localhost|127\.0\.0\.1|collapse\.test)$/.test(location.hostname) ? '' : ((document.querySelector('meta[name="api"]') || {}).content || '').replace(/\/+$/, '');
   const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 200000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, sellRule: 'half', snapshotDays: 14, price: null, live: { mint: false }, draws: [] };
   let S = null, net = 'wait';
   async function getState() {
     try {
-      const r = await fetch('/api/state', { cache: 'no-store' });
+      const r = await fetch(API + '/api/state', { cache: 'no-store' });
       if (r.ok) return { j: await r.json() };
       return { status: r.status === 404 ? 'missing' : 'down' };
     } catch (_) { return { status: 'down' }; }
   }
   const src = {
-    draw: (id) => fetch('/api/draw?id=' + encodeURIComponent(id), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-    snapshot: (id) => fetch('/api/draw?id=' + encodeURIComponent(id) + '&snapshot=1').then((r) => (r.ok ? r.text() : null)),
+    draw: (id) => fetch(API + '/api/draw?id=' + encodeURIComponent(id), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+    snapshot: (id) => fetch(API + '/api/draw?id=' + encodeURIComponent(id) + '&snapshot=1').then((r) => (r.ok ? r.text() : null)),
   };
   const lists = new Map();   // draw id -> Promise<{ text, meta, rule, holders, total, tokens } | null>
   function holdersOf(id) {
@@ -86,6 +88,8 @@
   const heldDays = (h, r) => (h.amount > 0n && r ? (Number((h.weight * 1000n) / h.amount) / 1000) * r.every / 1440 : 0);
   const ketHtml = (s) => '<span class="m">|</span>' + esc(s) + '<span class="m">⟩</span>';
   const kh = (a) => '<span class="m">|</span><span class="w">' + esc(short(a)) + '</span><span class="m">⟩</span>';
+  const txLink = (sig, t) => '<a class="tx" href="https://solscan.io/tx/' + encodeURIComponent(sig) + '" target="_blank" rel="noopener">' + (t || 'Solscan') + '</a>';
+  const paidSig = (d) => { const w = (d.winners || []).find((x) => x.paid && x.paid.sig); return w ? w.paid.sig : null; };
   const pct = (p) => (p >= 0.995 ? '99%+' : p >= 0.1 ? (100 * p).toFixed(1) + '%' : p >= 0.001 ? (100 * p).toFixed(2) + '%' : p > 0 ? +(100 * p).toPrecision(2) + '%' : '0%');
   const perDraws = () => 1440 / everyMin();
   const daily = (p) => 1 - Math.pow(1 - p, perDraws());
@@ -116,7 +120,7 @@
     liveBusy = true;
     liveAt = Date.now();
     try {
-      const r = await fetch('/api/holders', { cache: 'no-store' });
+      const r = await fetch(API + '/api/holders', { cache: 'no-store' });
       if (r.status === 404) { LIVE = null; liveSt = 'missing'; }
       else {
         const j = await r.json().catch(() => null);
@@ -417,7 +421,7 @@
 
   // ---- the hero's words, the clock and the pill
   let showLastUntil = 0, prevLastId = null, intro = null;
-  const heroInfo = (d) => ({ won: d.prizeLamports ? '+' + sol(d.prizeLamports) + ' SOL' : 'Collapsed', who: ketHtml(short(d.winners[0].owner)) });
+  const heroInfo = (d) => ({ won: d.prizeLamports ? '+' + sol(d.prizeLamports) + ' SOL' : 'Collapsed', who: ketHtml(short(d.winners[0].owner)) + (paidSig(d) ? '<em class="pd">paid</em>' : '') });
   function syncHero() {
     const now = Date.now(), last = lastDrawn(), newest = drawsList()[0], psi = byId('psi');
     if (!psi) return;
@@ -864,6 +868,7 @@
     if (body.dataset.id === d.id) {
       const st = byId('lastSt');
       if (st) setHtml(st, tag(d));
+      setHtml(byId('lastPay'), paidSig(d) ? txLink(paidSig(d), 'Solscan') : 'Not paid yet');
       return;
     }
     body.dataset.id = d.id;
@@ -874,6 +879,7 @@
       + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets).toFixed(2) + '×' : '—') + '</b></div>'
       + '<div><span>drand round</span><b>' + (d.round != null ? fmt(d.round) : '—') + '</b></div>'
       + '<div><span>Status</span><b id="lastSt">' + tag(d) + '</b></div>'
+      + '<div><span>Payout</span><b id="lastPay">' + (paidSig(d) ? txLink(paidSig(d), 'Solscan') : 'Not paid yet') + '</b></div>'
       + '<a href="/verify#' + esc(d.id) + '">' + (d.test ? 'Its record' : 'Re-run this draw') + '</a></div>'
       + '<div class="spec"><div class="spec-h"><span>The ' + hhmm(a) + ' list: every holder, as wide as their tickets. Gold is ' + (d.test ? 'the wallet set as the winner.' : 'the winning ticket.') + '</span></div>'
       + '<div class="tape" id="tape"><canvas id="tapeCv" role="img" aria-label="Every holder in the draw as a band as wide as their tickets, the winner in gold"></canvas>'
@@ -936,8 +942,8 @@
           + '<td class="r hide-s">' + fmt(d.holders) + '</td>'
           + '<td class="r hide-m mono">' + (d.round != null ? fmt(d.round) : '—') + '</td>'
           + (w ? '<td class="mono kt won">' + kh(w.owner) + '</td>' : '<td><span class="mut">' + (d.status === 'skipped' ? esc(d.reason || 'Skipped') : 'Measuring…') + '</span></td>')
-          + '<td class="r">' + (d.prizeLamports ? sol(d.prizeLamports) + ' SOL' : '—') + '</td>'
-          + '<td class="hide-s">' + tag(d) + '</td>'
+          + '<td class="r">' + (d.prizeLamports ? sol(d.prizeLamports) + ' SOL' : '—') + (paidSig(d) ? '<small class="sub show-s">' + txLink(paidSig(d), 'paid, Solscan') + '</small>' : '') + '</td>'
+          + '<td class="hide-s">' + tag(d) + (paidSig(d) ? ' ' + txLink(paidSig(d)) : '') + '</td>'
           + '<td class="r"><a href="/verify#' + esc(d.id) + '">Re-run</a></td></tr>';
       }).join('') + '</tbody></table>');
   }

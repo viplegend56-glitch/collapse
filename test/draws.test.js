@@ -257,3 +257,23 @@ test('a test draw: winner set by hand, marked as a test, never counted for hold 
   const paid = await D.recordPayout(s.deps, t.id, 0, b58(crypto.randomBytes(64)), T + 6 * 60000);
   assert.equal(paid.status, 'paid');
 });
+
+test('a test winner queued for the next draw takes that slot, marked as a test', async () => {
+  const s = setup();
+  await D.commit(s.deps, T + 4000, '2026-12-04-2000', T);
+  await s.deps.store.setNext({ winner: s.people[1], sol: '0.002' });
+  const out = await D.advance(s.deps, T + 30 * 60000 + 3000);
+  assert.equal(out.committed.id, '2026-12-04-2030');
+  assert.equal(out.committed.test, true);
+  assert.equal(out.committed.scheduledAt, T + 30 * 60000);
+  assert.equal(out.committed.winners[0].owner, s.people[1]);
+  assert.equal(await s.deps.store.getNext(), null, 'used once');
+  // the draw after is a real one, carrying hold time from the last real list
+  const d3 = (await D.advance(s.deps, T + 60 * 60000 + 3000)).committed;
+  assert.ok(!d3.test);
+  assert.equal(d3.prev, '2026-12-04-2000');
+  // a queued wallet that can no longer win: the real draw runs
+  await s.deps.store.setNext({ winner: DEV });
+  const d4 = (await D.advance(s.deps, T + 90 * 60000 + 3000)).committed;
+  assert.ok(!d4.test && d4.status === 'committed');
+});

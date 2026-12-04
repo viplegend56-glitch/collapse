@@ -71,7 +71,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="brand" href="/"><b>Collapse</b></a><span class="adm-tag">admin</span></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="https://collapseonsol.site"><b>Collapse</b></a><span class="adm-tag">admin</span></div></header>
 <main class="adm" id="main"><div class="wrap">
 
   <section id="gate" class="gate" hidden>
@@ -123,7 +123,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     <div class="box">
       <h2>Status</h2>
       <ul class="checks" id="checks"></ul>
-      <div class="links"><a href="/" target="_blank" rel="noopener">The site</a><a href="/holders" target="_blank" rel="noopener">Holders, live</a></div>
+      <div class="links"><a href="https://collapseonsol.site" target="_blank" rel="noopener">The site</a><a href="https://collapseonsol.site/holders" target="_blank" rel="noopener">Holders, live</a></div>
     </div>
 
     <div class="box">
@@ -133,8 +133,10 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
       <div id="draws"></div>
       <div class="tw">
         <h3>Test a win</h3>
-        <p>Set the winner yourself to try the whole flow: the collapse on the home page, the winner, the payout. On the site it is marked “Test, set by hand”, never shown as a real draw, and it doesn’t touch anyone’s hold time. The wallet needs the minimum of the coin, like any winner.</p>
-        <div class="row"><input class="field" id="tWin" spellcheck="false" placeholder="Winner’s wallet address"><input class="field sm" id="tSol" inputmode="decimal" placeholder="Prize in SOL, e.g. 0.001"><button class="btn" type="button" id="tBtn">Make a test draw</button></div>
+        <p>Set the winner yourself to try the whole flow: the clock running out, the collapse on the home page, the winner, your payout with its Solscan link. On the site it is marked “Test, set by hand”, never shown as a real draw, and it doesn’t touch anyone’s hold time. The wallet needs the minimum of the coin, like any winner.</p>
+        <div class="row"><input class="field" id="tWin" spellcheck="false" placeholder="Winner’s wallet address"><input class="field sm" id="tSol" inputmode="decimal" placeholder="Prize in SOL, e.g. 0.001"></div>
+        <div class="row"><button class="btn" type="button" id="tQueue">At the next draw</button><button class="btn ghost" type="button" id="tBtn">Right now</button></div>
+        <p class="msg" id="tQueued" hidden></p>
         <p class="msg" id="tMsg" aria-live="polite"></p>
       </div>
     </div>
@@ -144,6 +146,8 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
 <script>
 (() => {
   'use strict';
+  const HOME = 'https://collapse-virid.vercel.app';
+  if (!/(\.vercel\.app|^localhost|^127\.0\.0\.1|^collapse\.test)$/.test(location.hostname)) { location.replace(HOME); return; }
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n) => String(n).padStart(2, '0');
@@ -203,11 +207,12 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     notes();
     checks();
     draws();
+    queued();
     clearInterval(timer);
     timer = setInterval(refresh, 20000);
   }
   async function refresh() {
-    try { const j = await api({ action: 'status' }); S = j; notes(); checks(); draws(); }
+    try { const j = await api({ action: 'status' }); S = j; notes(); checks(); draws(); queued(); }
     catch (er) { if (er.status === 401) { clearInterval(timer); pw = ''; sessionStorage.removeItem('collapse_admin'); gate('signin', 'Signed out: the password changed.'); } }
   }
   function fillForm() {
@@ -280,6 +285,20 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
   });
 
   // ---- a test draw: the winner set by hand, marked as a test on the site
+  function queued() {
+    const q = S && S.queued, el = $('#tQueued');
+    el.hidden = !q;
+    if (q) el.innerHTML = 'Waiting for the ' + hhmm(q.at || S.nextDrawAt) + ' UTC draw: ' + esc(q.winner.slice(0, 4) + '…' + q.winner.slice(-4)) + (q.sol ? ', ' + esc(q.sol) + ' SOL' : '') + '. <button class="btn ghost" type="button" id="tCancel" style="height:36px;margin-left:8px">Cancel</button>';
+    const c = $('#tCancel');
+    if (c) c.onclick = async () => { try { await api({ action: 'unqueue' }); say($('#tMsg'), 'Cancelled. The next draw is a real one.', 'ok'); refresh(); } catch (er) { say($('#tMsg'), er.message, 'bad'); } };
+  }
+  $('#tQueue').onclick = async () => {
+    const m = $('#tMsg'), w = $('#tWin').value.trim();
+    if (!w) return say(m, 'Paste the winner’s wallet address.', 'bad');
+    say(m, 'Checking the wallet holds enough…');
+    try { const j = await api({ action: 'queue', winner: w, sol: $('#tSol').value }); say(m, 'Set. When the clock hits ' + hhmm(j.at) + ' UTC, that draw goes to this wallet, marked as a test. Then pay it and record the payout above.', 'ok'); $('#tWin').value = ''; refresh(); }
+    catch (er) { say(m, er.message, 'bad'); }
+  };
   $('#tBtn').onclick = async () => {
     const m = $('#tMsg'), w = $('#tWin').value.trim();
     if (!w) return say(m, 'Paste the winner’s wallet address.', 'bad');

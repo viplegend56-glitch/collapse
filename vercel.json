@@ -1,5 +1,7 @@
 {
   "framework": null,
+  "buildCommand": "rm -rf dist && mkdir -p dist && cp admin.html dist/index.html && cp style.css dist/ && cp -r fonts brand dist/",
+  "outputDirectory": "dist",
   "cleanUrls": true,
   "functions": {
     "api/*.js": {
