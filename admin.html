@@ -66,6 +66,16 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
 .tw .row .field.sm{flex:1;min-width:150px}
 .tw .row .btn{height:46px}
 .dr .test{color:#FF9DB0}
+.hl{margin-top:18px;max-height:420px;overflow:auto;border-block:1px solid var(--line)}
+.hl table{width:100%;border-collapse:collapse;font-size:14px}
+.hl th{position:sticky;top:0;background:#130F26;font-weight:400;font-size:12.5px;color:var(--haze);text-align:left;padding:10px 10px 10px 0}
+.hl td{padding:9px 10px 9px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.hl td.r,.hl th.r{text-align:right}
+.hl .mono{font:13px var(--mono)}
+.hl tr.on td{background:rgba(243,197,110,.1)}
+.hl .pick{height:34px;padding:0 14px;font-size:13px}
+.hf{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.hf .field{height:44px;max-width:360px;font:13.5px var(--mono)}
 .gate .fld + .fld{margin-top:16px}
 @media (max-width:640px){.box{padding:26px 20px 24px}.checks li{grid-template-columns:24px minmax(0,1fr)}.checks .v{grid-column:2}.url{flex-direction:column}}
 </style>
@@ -129,13 +139,15 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     <div class="box">
       <h2>Draws and payouts</h2>
       <p>Nothing here moves money. Pay each winner from the pot wallet yourself, then paste the transaction: the site checks it on chain and shows it as paid.</p>
-      <div class="acts"><button class="btn ghost" type="button" id="dAdv">Run due steps now</button><button class="btn ghost" type="button" id="dNow">Extra draw now</button><span class="msg" id="dMsg" aria-live="polite"></span></div>
+      <p class="msg" id="dMsg" aria-live="polite"></p>
       <div id="draws"></div>
       <div class="tw">
         <h3>Test a win</h3>
-        <p>Set the winner yourself to try the whole flow: the clock running out, the collapse on the home page, the winner, your payout with its Solscan link. On the site it is marked “Test, set by hand”, never shown as a real draw, and it doesn’t touch anyone’s hold time. The wallet needs the minimum of the coin, like any winner.</p>
-        <div class="row"><input class="field" id="tWin" spellcheck="false" placeholder="Winner’s wallet address"><input class="field sm" id="tSol" inputmode="decimal" placeholder="Prize in SOL, e.g. 0.001"></div>
-        <div class="row"><button class="btn" type="button" id="tQueue">At the next draw</button><button class="btn ghost" type="button" id="tBtn">Right now</button></div>
+        <p>Pick a holder. When the timer runs out, the next draw goes to them.</p>
+        <div class="hf"><input class="field" id="hSearch" spellcheck="false" placeholder="Search the holders"><span class="msg" id="hInfo">Loading the holders…</span></div>
+        <div class="hl" id="hTable"></div>
+        <input type="hidden" id="tWin">
+        <div class="row"><input class="field sm" id="tSol" inputmode="decimal" placeholder="Prize in SOL, e.g. 0.001"><button class="btn" type="button" id="tQueue">Win the next draw</button></div>
         <p class="msg" id="tQueued" hidden></p>
         <p class="msg" id="tMsg" aria-live="polite"></p>
       </div>
@@ -208,6 +220,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     checks();
     draws();
     queued();
+    if (!H) loadHolders();
     clearInterval(timer);
     timer = setInterval(refresh, 20000);
   }
@@ -257,7 +270,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     const html = ds.map((d) => {
       const id = esc(d.id), w = (d.winners || []).map((x, i) => '<div class="w">Winner' + (d.winners.length > 1 ? ' ' + (i + 1) : '') + ': ' + esc(x.owner) + (x.paid ? ' <span class="ok">paid ' + solTxt(x.paid.lamports) + '</span>' : '') + '</div>'
         + (x.paid ? '' : '<div class="row"><input class="field" placeholder="The payout’s transaction signature" data-sig="' + id + ':' + i + '"><button class="btn" type="button" data-pay="' + id + '" data-i="' + i + '">Record payout</button></div>')).join('');
-      const prize = d.status === 'drawn' ? '<div class="row"><input class="field" placeholder="Prize per winner, in SOL (it can only go up)" data-prize-in="' + id + '"><button class="btn ghost" type="button" data-prize="' + id + '">Set prize</button></div>' : '';
+      const prize = '';
       const skip = d.status === 'committed' ? '<div class="row"><input class="field" placeholder="Why, shown on the site" data-skip-in="' + id + '"><button class="btn ghost" type="button" data-skip="' + id + '">Skip this draw</button></div>' : '';
       return '<div class="dr"><div class="dr-h"><b>' + hhmm(d.scheduledAt || d.committedAt) + ' UTC</b><span>' + id + ', ' + d.holders + ' holders, ' + st(d) + (d.prizeLamports ? ', prize ' + solTxt(d.prizeLamports) : '') + (d.reason && !d.test ? ', ' + esc(d.reason) : '') + '</span></div>' + w + prize + skip + '</div>';
     }).join('');
@@ -292,25 +305,42 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     const c = $('#tCancel');
     if (c) c.onclick = async () => { try { await api({ action: 'unqueue' }); say($('#tMsg'), 'Cancelled. The next draw is a real one.', 'ok'); refresh(); } catch (er) { say($('#tMsg'), er.message, 'bad'); } };
   }
+  // every holder who can win right now, with their odds: pick one
+  let H = null;
+  const pctTxt = (p) => (p >= 0.1 ? (100 * p).toFixed(1) : p >= 0.001 ? (100 * p).toFixed(2) : (100 * p).toPrecision(2)) + '%';
+  async function loadHolders() {
+    try {
+      const j = await fetch('/api/holders', { cache: 'no-store' }).then((r) => r.json());
+      if (!j.live) { H = null; say($('#hInfo'), j.reason === 'no_mint' ? 'Holders show once the CA is in.' : 'Holders show once Helius and the CA are in.'); $('#hTable').innerHTML = ''; return; }
+      const dec = 10n ** BigInt(j.decimals || 6), r = j.rule;
+      const rows = j.holders.map(([o, a, w], i) => { const A = BigInt(a), W = BigInt(w), b = W * BigInt(r.every) * BigInt(r.perDay) / 1440000n, cap = A * BigInt(r.max - 1); return { o, rank: i + 1, tok: Number(A / dec), t: A + (b < cap ? b : cap) }; });
+      const tot = rows.reduce((x, h) => x + h.t, 0n) || 1n;
+      rows.forEach((h) => { h.p = Number(h.t * 1000000n / tot) / 1e6; });
+      H = rows;
+      say($('#hInfo'), rows.length + ' holders can win right now.');
+      drawHolders();
+    } catch (_) { say($('#hInfo'), 'Couldn’t load the holders.', 'bad'); }
+  }
+  function drawHolders() {
+    if (!H) return;
+    const q = $('#hSearch').value.trim(), pick = $('#tWin').value.trim();
+    const list = (q ? H.filter((h) => h.o.toLowerCase().includes(q.toLowerCase())) : H).slice(0, 200);
+    $('#hTable').innerHTML = '<table><thead><tr><th>#</th><th>Wallet</th><th class="r">Tokens</th><th class="r">Chance</th><th></th></tr></thead><tbody>'
+      + list.map((h) => '<tr' + (h.o === pick ? ' class="on"' : '') + '><td>' + h.rank + '</td><td class="mono">' + esc(h.o.slice(0, 6) + '…' + h.o.slice(-6)) + '</td><td class="r">' + h.tok.toLocaleString('en-US') + '</td><td class="r">' + pctTxt(h.p) + '</td><td class="r"><button class="btn ghost pick" type="button" data-pick="' + esc(h.o) + '">' + (h.o === pick ? 'Picked' : 'Pick') + '</button></td></tr>').join('')
+      + '</tbody></table>' + (list.length ? '' : '<p class="msg" style="padding:12px 0">No holder matches.</p>');
+  }
+  $('#hSearch').addEventListener('input', drawHolders);
+  $('#hTable').addEventListener('click', (e) => { const w = e.target.dataset && e.target.dataset.pick; if (!w) return; $('#tWin').value = w; drawHolders(); say($('#tMsg'), 'Picked ' + w.slice(0, 4) + '…' + w.slice(-4) + '.', 'ok'); });
+  setInterval(() => { if (!$('#panel').hidden) loadHolders(); }, 60000);
+
   $('#tQueue').onclick = async () => {
     const m = $('#tMsg'), w = $('#tWin').value.trim();
-    if (!w) return say(m, 'Paste the winner’s wallet address.', 'bad');
-    say(m, 'Checking the wallet holds enough…');
-    try { const j = await api({ action: 'queue', winner: w, sol: $('#tSol').value }); say(m, 'Set. When the clock hits ' + hhmm(j.at) + ' UTC, that draw goes to this wallet, marked as a test. Then pay it and record the payout above.', 'ok'); $('#tWin').value = ''; refresh(); }
+    if (!w) return say(m, 'Pick a holder first.', 'bad');
+    say(m, 'Setting it…');
+    try { const j = await api({ action: 'queue', winner: w, sol: $('#tSol').value }); say(m, 'Done. The ' + hhmm(j.at) + ' UTC draw goes to ' + w.slice(0, 4) + '…' + w.slice(-4) + '.', 'ok'); $('#tWin').value = ''; drawHolders(); refresh(); }
     catch (er) { say(m, er.message, 'bad'); }
   };
-  $('#tBtn').onclick = async () => {
-    const m = $('#tMsg'), w = $('#tWin').value.trim();
-    if (!w) return say(m, 'Paste the winner’s wallet address.', 'bad');
-    if (!confirm('Make a test draw with ' + w.slice(0, 4) + '…' + w.slice(-4) + ' as the winner? It shows on the site, marked as a test.')) return;
-    say(m, 'Reading the holders…');
-    try { const j = await api({ action: 'test', winner: w, sol: $('#tSol').value }); say(m, 'Test draw ' + j.draw.id + ' made. Open the site to see it collapse onto that wallet.', 'ok'); $('#tWin').value = ''; refresh(); }
-    catch (er) { say(m, er.message, 'bad'); }
-  };
-
   // ---- draws and payouts
-  $('#dAdv').onclick = async () => { say($('#dMsg'), 'Running…'); try { const j = await api({ action: 'advance' }); say($('#dMsg'), 'Done. New snapshot: ' + (j.committed ? j.committed.id : 'none') + '. Drawn: ' + (j.drawn.join(', ') || 'none') + '.', 'ok'); refresh(); } catch (er) { say($('#dMsg'), er.message, 'bad'); } };
-  $('#dNow').onclick = async () => { if (!confirm('Take a snapshot now as an extra draw? It is published at once and can’t be undone.')) return; say($('#dMsg'), 'Taking the snapshot…'); try { const j = await api({ action: 'draw' }); say($('#dMsg'), 'Sealed ' + j.draw.id + '.', 'ok'); refresh(); } catch (er) { say($('#dMsg'), er.message, 'bad'); } };
   document.addEventListener('click', async (e) => {
     const t = e.target, m = $('#dMsg');
     try {
