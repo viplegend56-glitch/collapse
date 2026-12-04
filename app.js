@@ -37,7 +37,7 @@
 
   // ---- data: the site's API. 404 means there is no API on this host (a static copy, before
   // launch); anything else that fails means it isn't answering right now.
-  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 100000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, snapshotDays: 14, live: { mint: false }, draws: [] };
+  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 200000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, sellRule: 'half', snapshotDays: 14, price: null, live: { mint: false }, draws: [] };
   let S = null, net = 'wait';
   async function getState() {
     try {
@@ -84,6 +84,13 @@
   const holderLine = (h, total) => short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h).toFixed(1) + '×   ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
   const heldDays = (h, r) => (h.amount > 0n && r ? (Number((h.weight * 1000n) / h.amount) / 1000) * r.every / 1440 : 0);
   const ketHtml = (s) => '<span class="m">|</span>' + esc(s) + '<span class="m">⟩</span>';
+  // the live price (DexScreener, through /api/state): shown, never used for entry or odds
+  const price = () => (S && S.price && S.price.usd > 0 ? S.price : null);
+  const money = (v) => (v >= 1e9 ? '$' + +(v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? '$' + +(v / 1e6).toFixed(2) + 'M' : v >= 1e4 ? '$' + +(v / 1e3).toFixed(1) + 'K'
+    : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : v >= 1 ? '$' + v.toFixed(2) : v >= 0.01 ? '$' + v.toFixed(2) : '$' + Number(v.toPrecision(3)));
+  const each = (v) => (v >= 1 ? '$' + v.toFixed(2) : '$' + v.toFixed(Math.min(12, 3 - Math.floor(Math.log10(v)))).replace(/0+$/, '').replace(/\.$/, ''));   // 4 significant digits
+  const sellWords = (rule) => (rule === 'reset' ? 'Sell any amount and the hold time on what you keep starts over.' : rule === 'none' ? 'Sell and the tokens you sell take their tickets with them; what you keep keeps its age.'
+    : 'Sell any amount and the hold time on what you keep is cut in half.');
 
   // ---- the detector plate. Each dot is one random ticket from the current list, so dots pile up
   // where the odds are. Holders are laid out as interference fringes: the biggest in the bright
@@ -373,6 +380,16 @@
     }
   }
 
+  function renderPrice() {
+    const b = byId('mcBlock');
+    if (!b) return;
+    b.hidden = !live();
+    const p = price();
+    setText(byId('mcap'), p && p.marketCap ? money(p.marketCap) : p ? each(p.usd) : '—');
+    const ch = p && p.change24h != null ? (p.change24h >= 0 ? 'up ' : 'down ') + Math.abs(p.change24h).toFixed(1) + '% in 24 h' : '';
+    setText(byId('mcSub'), p ? (p.marketCap ? each(p.usd) + ' a token' + (ch ? ', ' + ch : '') : ch || 'price per token') : 'waiting for the price');
+  }
+
   // ---- the rules, as a slow band of equations, with the latest results mixed in
   let marqHtml = '';
   function renderMarquee() {
@@ -383,6 +400,7 @@
       'hold bonus ' + op('=') + ' 1' + op('×') + ' + ' + perDay() + op('×') + ' a day, up to ' + holdMax() + op('×'),
       '<span class="m">P</span>(you) ' + op('=') + ' your tickets ' + op('÷') + ' all tickets',
       'one collapse, ' + everyWords().toLowerCase(),
+      cfg().sellRule === 'reset' ? 'sell any amount: hold time starts over' : cfg().sellRule === 'none' ? 'sell: those tokens take their tickets' : 'sell any amount: hold time halves',
       shareTxt() + ' to one wallet',
       'randomness from drand, 30 seconds after the lock',
     ];
@@ -413,7 +431,8 @@
     const yOf = (m) => YB - (YB - YT) * ((m - 1) / Math.max(0.0001, holdMax() - 1));
     const multOf = (d) => Math.min(holdMax(), 1 + d * perDay());
     const daysLbl = (d) => (d < 1 / 24 ? 'just bought' : d < 1 ? Math.round(d * 24) + ' h' : +d.toFixed(1) + (d >= 1.95 ? ' days' : ' day'));
-    const fromRange = () => { const n = Math.pow(10, 5 + (3 * Number(rng.value)) / 1000), q = Math.pow(10, Math.floor(Math.log10(n)) - 1); return Math.round(n / q) * q; };
+    const LO = Math.log10(2e5);   // the slider runs 200K to 200M, on a log scale
+    const fromRange = () => { const n = Math.pow(10, LO + (3 * Number(rng.value)) / 1000), q = Math.pow(10, Math.floor(Math.log10(n)) - 1); return Math.round(n / q) * q; };
     const syncRange = () => rng.style.setProperty('--p', rng.value / 10 + '%');
     function drawCurve() {
       const cap = capDays(), mx = holdMax(), d = mineD != null ? mineD : days, m = mineM != null ? mineM : multOf(d);
@@ -472,13 +491,17 @@
           }
         }
       } else {
-        const n = parseAmount(v);
-        if (n == null) msg = v ? 'Paste a wallet address, or type an amount like 2.5m.' : 'Slide to an amount, or paste your wallet.';
-        else if (n < cfg().minHold) msg = 'Below the ' + compact(cfg().minHold) + ' minimum, so not in the draw.';
-        else tokens = n;
+        const dollars = /^\$|usd$/i.test(v), n = parseAmount(v.replace(/^\$\s*/, '').replace(/\s*usd$/i, ''));
+        const t = n == null ? null : dollars ? (price() ? n / price().usd : null) : n;
+        if (n == null) msg = v ? 'Paste a wallet address, or type an amount like 2.5m or $50.' : 'Slide to an amount, or paste your wallet.';
+        else if (t == null) msg = 'The price isn’t available right now. Type a number of tokens instead.';
+        else if (t < cfg().minHold) msg = 'Below the ' + compact(cfg().minHold) + ' minimum' + (price() ? ' (about ' + money(cfg().minHold * price().usd) + ' right now)' : '') + ', so not in the draw.';
+        else tokens = Math.round(t);
       }
       curve.classList.toggle('locked', found);
       setText($('#amtVal'), tokens != null ? compact(tokens) : '—');
+      const p = price();
+      setText($('#oddsUsd'), tokens != null && p ? 'At ' + each(p.usd) + ' a token, ' + compact(tokens) + ' is about ' + money(tokens * p.usd) + '. The minimum, ' + compact(cfg().minHold) + ', is about ' + money(cfg().minHold * p.usd) + '.' : '');
       drawCurve();
       if (tokens != null && !found) tickets = (BigInt(Math.round(tokens)) * unit() * BigInt(Math.round(m * 1000))) / 1000n;
       setText($('#oddsTickets'), tickets != null ? compact(tok(tickets)) : '—');
@@ -516,7 +539,8 @@
     rng.addEventListener('input', () => { inp.value = fmt(fromRange()); syncRange(); rng.setAttribute('aria-valuetext', inp.value + ' tokens'); update(); });
     inp.addEventListener('input', () => {
       const n = parseAmount(inp.value);
-      if (n != null && !ADDR.test(inp.value.trim())) { rng.value = String(Math.round(clamp(((Math.log10(n) - 5) / 3) * 1000, 0, 1000))); syncRange(); }
+      const v = inp.value.trim(), t = /^\$|usd$/i.test(v) ? (price() && n != null ? n / price().usd : null) : n;
+      if (t != null && t > 0 && !ADDR.test(v)) { rng.value = String(Math.round(clamp(((Math.log10(t) - LO) / 3) * 1000, 0, 1000))); syncRange(); }
       update();
     });
     inp.value = fmt(fromRange());
@@ -794,6 +818,8 @@
     $$('[data-perday]').forEach((e) => setText(e, String(perDay())));
     $$('[data-max]').forEach((e) => setText(e, String(holdMax())));
     $$('[data-share-cap]').forEach((e) => setText(e, cap1(shareTxt())));
+    $$('[data-sell]').forEach((e) => setText(e, sellWords(c.sellRule)));
+    setText(byId('sellHint'), sellWords(c.sellRule));
     const hs = byId('heroSub');
     if (hs) {
       const sub = '<span>' + esc(everyWords()) + ',</span> <span>one holder takes ' + esc(c.prizePercent >= 100 ? 'the pot' : shareTxt()) + '.</span>';
@@ -913,7 +939,7 @@
         let bad = 0, first = null;
         for (const x of h.holders) if (Pick.carry(pm.get(x.owner), x.amount, steps, h.rule) !== x.weight) { bad++; if (!first) first = x.owner; }
         sH.set(bad ? 'no' : 'ok', (bad ? fmt(bad) + ' holders’ hold times don’t follow from the previous list (first: ' + esc(short(first)) + ').' : 'Every holder’s hold time follows from the ' + hhmm(idAt(h.meta.prev)) + ' list, by the rule.')
-          + kv([['Rule', '+' + h.rule.perDay / 1000 + '× per day held, up to ' + h.rule.max + '×. Buys start at 1×, sells keep their age, dropping out resets.'],
+          + kv([['Rule', '+' + h.rule.perDay / 1000 + '× per day held, up to ' + h.rule.max + '×. Buys start at 1×. ' + sellWords(h.rule.sell) + ' Dropping out resets.'],
             ['Previous list', '<a href="/verify#' + esc(h.meta.prev) + '">' + esc(h.meta.prev) + '</a>'], ['Holders checked', fmt(h.holders.length)]]));
       }
     }
@@ -979,7 +1005,7 @@
       if (firstLoad && last && !still) intro = { from: Date.now() + 2600, until: Date.now() + 9000 };
       if (last) prevLastId = last.id;
       if (newest && plate.id !== newest.id) holdersOf(newest.id).then((h) => { if (h) { plate.setData(newest.id, h); syncHero(); } });
-      renderSettings(); renderPot(); renderMarquee(); renderDraws(); renderLast(); renderHow(); tick();
+      renderSettings(); renderPot(); renderPrice(); renderMarquee(); renderDraws(); renderLast(); renderHow(); tick();
       if (firstLoad) {
         firstLoad = false;
         if (onVerify) showCheck(hashId());

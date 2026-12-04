@@ -29,12 +29,15 @@ module.exports = async function handler(req, res) {
     const ids = await d.store.index(14).catch(() => []);
     draws = (await d.store.getDraws(ids).catch(() => [])).map(summary);
   }
-  const potLamports = c.pot && d.sol ? await d.sol.balance(c.pot).catch(() => null) : null;
+  const [potLamports, price] = await Promise.all([
+    c.pot && d.sol ? d.sol.balance(c.pot).catch(() => null) : null,
+    c.mint && d.price ? within(d.price(c.mint).catch(() => null), 3000) : null,
+  ]);
   send(res, 200, {
     brand: c.brand, ticker: c.ticker, mint: c.mint || null, pot: c.pot || null, potLamports,
     nextDrawAt: nextDrawAt(now, c.drawEveryMin), drawEveryMin: c.drawEveryMin, minHold: c.minHold, decimals: c.decimals,
     prizePercent: c.prizePercent, winners: c.winners, xUrl: c.xUrl || null, beacon: 'drand quicknet',
-    holdPerDay: c.holdPerDay, holdMax: c.holdMax, snapshotDays: c.snapshotDays,
+    holdPerDay: c.holdPerDay, holdMax: c.holdMax, sellRule: c.sellRule, snapshotDays: c.snapshotDays, price,
     live: { store: !!d.store, helius: !!d.sol, mint: !!c.mint, pot: !!c.pot }, draws, now,
   }, 'public, s-maxage=10, stale-while-revalidate=30');
 };

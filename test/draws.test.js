@@ -198,3 +198,20 @@ test('a draw can be skipped only until drand has rolled for it', async () => {
   await assert.rejects(D.skip(s.deps, d.id, 'too late', due + 1), /already rolled/);
   assert.equal((await D.skip(s.deps, d.id, 'pot wallet issue', due - 1)).status, 'skipped');
 });
+
+test('the configured sell rule is sealed into each list and applied to the next', async () => {
+  const s = setup({ env: { SELL_RULE: 'half' } });
+  const a = (await D.advance(s.deps, T + 1000)).committed;
+  const b = (await D.advance(s.deps, T + 30 * 60000 + 1000)).committed;
+  const second = Pick.parseSnapshot(await s.deps.store.getSnapshot(b.id));
+  assert.match(await s.deps.store.getSnapshot(a.id), /\nrule hold every=30 perday=1000 max=5 sell=half\n/);
+  // 21:00: the first holder sells half.
+  const [p0] = s.people;
+  s.deps.sol.holders = async () => ({ slot: 3, holders: s.holders.map((h) => ({ owner: h.owner, amount: BigInt(h.amount) / (h.owner === p0 ? 2n : 1n) })) });
+  const c = (await D.advance(s.deps, T + 60 * 60000 + 1000)).committed;
+  const third = Pick.parseSnapshot(await s.deps.store.getSnapshot(c.id));
+  const before = second.holders.find((h) => h.owner === p0), after = third.holders.find((h) => h.owner === p0);
+  assert.equal(after.weight, before.weight * after.amount / before.amount / 2n + after.amount, 'the half kept keeps half its age, then ages one draw');
+  assert.equal(config({ SELL_RULE: 'nonsense' }).sellRule, 'half', 'an unknown setting falls back to half');
+  assert.equal(config({}).minHold, 200000);
+});

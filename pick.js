@@ -3,7 +3,9 @@
 
    1. The snapshot is written one way only: a header, then one "owner amount weight" line per
       holder, sorted by owner. Its SHA-256 is published before any randomness exists. Weight is
-      how long the tokens have been held (token-draws); tickets = tokens + the hold bonus.
+      how long the tokens have been held (token-draws); tickets = tokens + the hold bonus. The
+      header's rule says how a sell is treated: "sell=half" halves the hold time of what is kept,
+      "sell=reset" starts it over, and no sell part means a sell only takes its own share.
    2. The randomness is one round of drand, the League of Entropy's public beacon.
    3. For winner k: r = SHA-256("<snapshot hash>|<round>|<randomness hex>|<k>") read as a number.
       The ticket at r mod (all tickets) wins, counting through the holders in snapshot order. A winner leaves the pool before the next one is picked. */
@@ -51,9 +53,13 @@
   var byOwner = function (a, b) { return a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0; };
 
   // The hold rule. Every token held earns a bonus as it ages: +perDay/1000 x per day held, up to
-  // max x. rule = { every: minutes between draws, perDay: bonus per day x1000, max: top multiplier }
-  function ruleText(r) { return 'hold every=' + r.every + ' perday=' + r.perDay + ' max=' + r.max; }
-  function parseRule(s) { var m = /^hold every=(\d+) perday=(\d+) max=(\d+)$/.exec(s || ''); return m ? { every: +m[1], perDay: +m[2], max: +m[3] } : null; }
+  // max x. rule = { every: minutes between draws, perDay: bonus per day x1000, max: top multiplier,
+  // sell: 'none' | 'half' | 'reset', what a sell does to the hold time of the tokens kept }
+  function ruleText(r) { return 'hold every=' + r.every + ' perday=' + r.perDay + ' max=' + r.max + (r.sell && r.sell !== 'none' ? ' sell=' + r.sell : ''); }
+  function parseRule(s) {
+    var m = /^hold every=(\d+) perday=(\d+) max=(\d+)(?: sell=(half|reset))?$/.exec(s || '');
+    return m ? { every: +m[1], perDay: +m[2], max: +m[3], sell: m[4] || 'none' } : null;
+  }
   // A holder's weight is token-draws: each token adds 1 for every draw it has been held through.
   // Past the point where the bonus is maxed, more weight changes nothing, so it is capped there.
   function weightCap(amount, r) { return BigInt(amount) * BigInt(r.max - 1) * 1440n * 1000n / (BigInt(r.every) * BigInt(Math.max(1, r.perDay))); }
@@ -65,13 +71,17 @@
   }
   // The weight a wallet carries into a new draw, from its line in the draw before (or none) and the
   // number of draws in between: tokens it kept keep their age and get `steps` older; tokens it
-  // bought since start at age 0; tokens it sold take their share of the age with them. A wallet
-  // that wasn't in the last draw (new, sold out, or under the minimum) starts from 0.
+  // bought since start at age 0; tokens it sold take their share of the age with them, and under
+  // sell=half (or sell=reset) the age of what it kept is halved (or lost) too. A wallet that wasn't
+  // in the last draw (new, sold out, or under the minimum) starts from 0.
   function carry(prev, amount, steps, r) {
     if (!prev) return 0n;
     var a = BigInt(amount), pa = BigInt(prev.amount), pw = BigInt(prev.weight || 0);
     if (pa <= 0n) return 0n;
-    var kept = a < pa ? a : pa, w = pw * kept / pa + kept * BigInt(Math.max(1, steps));
+    var kept = a < pa ? a : pa, age = pw * kept / pa;
+    if (a < pa && r && r.sell === 'half') age = age / 2n;
+    else if (a < pa && r && r.sell === 'reset') age = 0n;
+    var w = age + kept * BigInt(Math.max(1, steps));
     if (r) { var cap = weightCap(a, r); if (w > cap) w = cap; }
     return w;
   }

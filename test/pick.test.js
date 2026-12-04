@@ -49,7 +49,7 @@ test('v2 files carry each holder\'s hold weight and read back with tickets', () 
   const t = Pick.snapshotText(Object.assign({ prev: '2026-12-04-1930', rule }, meta), rows);
   assert.equal(t, 'collapse-snapshot v2\ndraw 2026-12-04\nmint MintAddress111\nslot 42\nmin 100\nprev 2026-12-04-1930\nrule hold every=30 perday=1000 max=5\nholders 2\n\nAaa 100 0\nBbb 300 14400\n');
   const p = Pick.parseSnapshot(t);
-  assert.deepEqual(p.rule, rule);
+  assert.deepEqual(p.rule, Object.assign({ sell: 'none' }, rule), 'a file without a sell part reads as proportional');
   assert.deepEqual(p.holders.map((h) => [h.owner, String(h.tickets)]), [['Aaa', '100'], ['Bbb', '600']], 'a day held doubles');
   assert.throws(() => Pick.parseSnapshot(t.replace('perday=1000', 'perday=x')), /rule/);
 });
@@ -73,4 +73,21 @@ test('odds follow tickets, not just tokens', async () => {
   const wins = { Aaa: 0, Bbb: 0 };
   for (let r = 0; r < 2000; r++) wins[(await Pick.pickWinners({ snapshotHash: 'h', round: r, randomnessHex: 'bb', holders: hs, count: 1 }))[0].owner]++;
   assert.ok(Math.abs(wins.Aaa / 2000 - 0.5) < 0.05, JSON.stringify(wins));
+});
+
+test('a sell halves (or resets) the hold time of what is kept, and the rule is in the file', () => {
+  const half = { every: 30, perDay: 1000, max: 5, sell: 'half' }, reset = Object.assign({}, half, { sell: 'reset' });
+  assert.equal(Pick.ruleText(half), 'hold every=30 perday=1000 max=5 sell=half');
+  assert.deepEqual(Pick.parseRule('hold every=30 perday=1000 max=5 sell=half'), half);
+  assert.deepEqual(Pick.parseRule('hold every=30 perday=1000 max=5'), { every: 30, perDay: 1000, max: 5, sell: 'none' }, 'older files: a sell only takes its own share');
+  assert.equal(Pick.parseRule('hold every=30 perday=1000 max=5 sell=double'), null);
+  const prev = { amount: 1000n, weight: 48000n };                    // 1,000 tokens held for 48 draws
+  assert.equal(Pick.carry(prev, 1000n, 1, half), 49000n, 'no sell: one draw older, nothing lost');
+  assert.equal(Pick.carry(prev, 1500n, 1, half), 49000n + 0n, 'a buy is no sell: the old tokens keep their age');
+  assert.equal(Pick.carry(prev, 500n, 1, { every: 30, perDay: 1000, max: 5 }), 24500n, 'proportional: the half kept keeps its age');
+  assert.equal(Pick.carry(prev, 500n, 1, half), 12500n, 'sell=half: the half kept loses half its age');
+  assert.equal(Pick.carry(prev, 500n, 1, reset), 500n, 'sell=reset: what is kept starts over');
+  const meta = { id: '2026-12-04', mint: 'M', slot: 1, minRaw: '200', prev: '-', rule: half };
+  const p = Pick.parseSnapshot(Pick.snapshotText(meta, [{ owner: 'A', amount: '500', weight: '12500' }]));
+  assert.equal(p.rule.sell, 'half');
 });

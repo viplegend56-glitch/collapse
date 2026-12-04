@@ -18,13 +18,13 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/brand/collapse-logo.svg" alt="Collapse" width="98" height="31"><span>$COLLAPSE</span></a>
+    <a class="brand" href="/"><b>Collapse</b></a>
     <nav class="nav" aria-label="Site">
       <a class="nl" href="/odds">Odds</a><a class="nl" href="/how" aria-current="page">How it works</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/verify">Verify</a><a class="nl" href="/faq">FAQ</a>
       <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
@@ -41,7 +41,7 @@
         <figure class="how-fig"><canvas id="howCv" role="img" aria-label="A measurement, step by step: the list is sealed, fingerprinted, a public random number arrives, one ticket is picked, the pot is paid."></canvas></figure>
         <div>
           <ol class="steps" id="howSteps">
-            <li data-step="0"><button type="button"><span class="n">1</span><span class="t">Seal</span><span class="d">At <span data-times>:00 and :30 UTC</span>, every wallet holding <span data-min>100K</span>+ is written into a list with its tickets.</span><span class="v" id="hv0"></span></button></li>
+            <li data-step="0"><button type="button"><span class="n">1</span><span class="t">Seal</span><span class="d">At <span data-times>:00 and :30 UTC</span>, every wallet holding <span data-min>200K</span>+ is written into a list with its tickets.</span><span class="v" id="hv0"></span></button></li>
             <li data-step="1"><button type="button"><span class="n">2</span><span class="t">Fingerprint</span><span class="d">The list’s SHA-256 goes public before any randomness exists, so nobody can edit it afterwards.</span><span class="v" id="hv1"></span></button></li>
             <li data-step="2"><button type="button"><span class="n">3</span><span class="t">Roll</span><span class="d">Thirty seconds later, drand’s public beacon gives a random number that nobody can choose or see early.</span><span class="v" id="hv2"></span></button></li>
             <li data-step="3"><button type="button"><span class="n">4</span><span class="t">Collapse</span><span class="d">SHA-256 of the fingerprint and the roll lands on one ticket. Every ticket is equally likely.</span><span class="v" id="hv3"></span></button></li>
@@ -86,7 +86,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=5"></script>
-<script src="/app.js?v=5"></script>
+<script src="/pick.js?v=6"></script>
+<script src="/app.js?v=6"></script>
 </body>
 </html>

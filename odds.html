@@ -18,13 +18,13 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/brand/collapse-logo.svg" alt="Collapse" width="98" height="31"><span>$COLLAPSE</span></a>
+    <a class="brand" href="/"><b>Collapse</b></a>
     <nav class="nav" aria-label="Site">
       <a class="nl" href="/odds" aria-current="page">Odds</a><a class="nl" href="/how">How it works</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/verify">Verify</a><a class="nl" href="/faq">FAQ</a>
       <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
@@ -40,17 +40,18 @@
       <div class="odds in">
         <div class="ctl">
           <label class="fl" for="oddsIn">Wallet or amount</label>
-          <input class="field" id="oddsIn" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste a wallet, or type 2.5m">
+          <input class="field" id="oddsIn" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste a wallet, or type 2.5m or $50">
           <div class="amt">
             <div class="amt-h"><span class="fl" id="amtLbl">Tokens held</span><b id="amtVal">—</b></div>
-            <input class="rng" id="oddsRange" type="range" min="0" max="1000" value="333" aria-labelledby="amtLbl" aria-valuetext="1,000,000 tokens">
-            <div class="scale" aria-hidden="true"><span>100K</span><span>1M</span><span>10M</span><span>100M</span></div>
+            <input class="rng" id="oddsRange" type="range" min="0" max="1000" value="233" aria-labelledby="amtLbl" aria-valuetext="1,000,000 tokens">
+            <div class="scale" aria-hidden="true"><span>200K</span><span>2M</span><span>20M</span><span>200M</span></div>
           </div>
           <div class="hold">
             <div class="hold-h"><span class="fl" id="holdLbl">Time held</span><b id="holdVal">—</b></div>
             <div class="curve" id="curve">
               <svg id="holdSvg" viewBox="0 0 600 230" role="slider" tabindex="0" aria-labelledby="holdLbl" aria-valuemin="0" aria-valuemax="4" aria-valuenow="2"></svg>
             </div>
+            <p class="hint" id="sellHint">Sell any amount and the hold time on what you keep is cut in half.</p>
           </div>
         </div>
         <div class="read" aria-live="polite">
@@ -64,6 +65,7 @@
           </dl>
           <p class="r-note" id="oddsNote"></p>
           <p class="r-basis" id="oddsBasis"></p>
+          <p class="r-basis" id="oddsUsd"></p>
         </div>
       </div>
     </div>
@@ -93,7 +95,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=5"></script>
-<script src="/app.js?v=5"></script>
+<script src="/pick.js?v=6"></script>
+<script src="/app.js?v=6"></script>
 </body>
 </html>

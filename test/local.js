@@ -20,7 +20,7 @@ if (FAKE) {
   const D = require('../lib/draws');
   const pot = F.wallet(), people = Array.from({ length: 240 }, F.wallet);
   const holders = people.map((o, i) => ({ owner: o, amount: String(Math.round((2e5 + Math.pow(i + 1, 1.7) * 9e3) * 1e6)) }));
-  const env = FAKE === 'prelaunch' ? { POT_WALLET: '' } : { MINT: 'CoLLapse1111111111111111111111111111111pump', POT_WALLET: pot, MIN_HOLD: '100000', DRAW_EVERY_MIN: '30' };
+  const env = FAKE === 'prelaunch' ? { POT_WALLET: '' } : { MINT: 'CoLLapse1111111111111111111111111111111pump', POT_WALLET: pot, MIN_HOLD: '200000', DRAW_EVERY_MIN: '30' };
   // A stand-in for drand that follows the real round clock, with made-up values. While the past
   // draws are being made up, simNow stands in for the clock.
   let simNow = null;
@@ -36,7 +36,8 @@ if (FAKE) {
     async check() { return { latest: roundAt(Date.now()), fake: true }; },
   };
   const sol = F.fakeSolana(holders, { pot: 4.83e9 });
-  const fake = { cfg: config(env), store: makeStore(F.fakeRedis()), sol, beacon };
+  const price = async () => ({ usd: 0.00001234, marketCap: 12340, change24h: 8.4, url: null, source: 'DexScreener' });   // made up
+  const fake = { cfg: config(env), store: makeStore(F.fakeRedis()), sol, beacon, price };
   require('../lib/deps').deps = () => fake;
   console.log('FAKE mode: made-up holders and a stand-in drand. Nothing here is real data.');
   if (FAKE !== 'prelaunch') (async () => {
