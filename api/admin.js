@@ -89,6 +89,7 @@ module.exports = async function handler(req, res) {
       return send(res, 200, { ok: true, at: nextDrawAt(now, d.cfg.drawEveryMin) });
     }
     if (b.action === 'unqueue') { await d.store.clearNext(); return send(res, 200, { ok: true }); }
+    if (b.action === 'reset') return send(res, 200, { ok: true, removed: await d.store.wipe() });
     send(res, 400, { error: 'unknown action' });
   } catch (e) {
     send(res, e.code && e.code !== 'rpc_error' && e.code !== 'store_error' ? 400 : 502, { error: String(e.message || e) });

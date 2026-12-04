@@ -55,19 +55,35 @@
   // The hold rule. Every token held earns a bonus as it ages: +perDay/1000 x per day held, up to
   // max x. rule = { every: minutes between draws, perDay: bonus per day x1000, max: top multiplier,
   // sell: 'none' | 'half' | 'reset', what a sell does to the hold time of the tokens kept }
-  function ruleText(r) { return 'hold every=' + r.every + ' perday=' + r.perDay + ' max=' + r.max + (r.sell && r.sell !== 'none' ? ' sell=' + r.sell : ''); }
+  // scale=sqrt: tickets grow with the square root of the tokens held (4x the tokens, 2x the tickets),
+  // so a big holder's odds don't run away from everyone else's. unit = 10^decimals, so the root is
+  // taken of whole tokens: tickets / unit = sqrt(tokens) x hold bonus.
+  function ruleText(r) { return 'hold every=' + r.every + ' perday=' + r.perDay + ' max=' + r.max + (r.sell && r.sell !== 'none' ? ' sell=' + r.sell : '') + (r.scale === 'sqrt' ? ' scale=sqrt unit=' + r.unit : ''); }
   function parseRule(s) {
-    var m = /^hold every=(\d+) perday=(\d+) max=(\d+)(?: sell=(half|reset))?$/.exec(s || '');
-    return m ? { every: +m[1], perDay: +m[2], max: +m[3], sell: m[4] || 'none' } : null;
+    var m = /^hold every=(\d+) perday=(\d+) max=(\d+)(?: sell=(half|reset))?(?: scale=(sqrt) unit=(\d+))?$/.exec(s || '');
+    if (!m) return null;
+    var r = { every: +m[1], perDay: +m[2], max: +m[3], sell: m[4] || 'none' };
+    if (m[5]) { r.scale = m[5]; r.unit = +m[6]; }
+    return r;
   }
+  function isqrt(n) {
+    n = BigInt(n);
+    if (n < 2n) return n;
+    var x = BigInt(Math.floor(Math.sqrt(Number(n)))), y;
+    for (;;) { y = (x + n / x) >> 1n; if (y >= x) { while (x * x > n) x--; while ((x + 1n) * (x + 1n) <= n) x++; return x; } x = y; }
+  }
+  // what a holding counts for before the hold bonus
+  function base(amount, r) { var a = BigInt(amount); return r && r.scale === 'sqrt' ? isqrt(a * BigInt(r.unit || 1)) : a; }
   // A holder's weight is token-draws: each token adds 1 for every draw it has been held through.
   // Past the point where the bonus is maxed, more weight changes nothing, so it is capped there.
   function weightCap(amount, r) { return BigInt(amount) * BigInt(r.max - 1) * 1440n * 1000n / (BigInt(r.every) * BigInt(Math.max(1, r.perDay))); }
   function ticketsFor(amount, weight, r) {
     var a = BigInt(amount);
     if (!r) return a;
+    if (a <= 0n) return 0n;
     var bonus = BigInt(weight || 0) * BigInt(r.every) * BigInt(r.perDay) / 1440000n, cap = a * BigInt(r.max - 1);
-    return a + (bonus < cap ? bonus : cap);
+    var held = a + (bonus < cap ? bonus : cap);
+    return r.scale === 'sqrt' ? base(a, r) * held / a : held;
   }
   // The weight a wallet carries into a new draw, from its line in the draw before (or none) and the
   // number of draws in between: tokens it kept keep their age and get `steps` older; tokens it
@@ -86,7 +102,7 @@
     return w;
   }
   // How many times your tokens count: tickets / tokens, e.g. 2.4
-  function multiplier(amount, tickets) { var a = BigInt(amount); return a > 0n ? Number(BigInt(tickets) * 1000n / a) / 1000 : 1; }
+  function multiplier(amount, tickets, r) { var b = base(amount, r); return b > 0n ? Number(BigInt(tickets) * 1000n / b) / 1000 : 1; }
 
   // meta: { id, mint, slot, minRaw, prev, rule }  holders: [{ owner, amount, weight }] (integer strings or BigInt)
   // Without a rule it writes the original v1 file (tokens only).
@@ -136,5 +152,5 @@
   }
 
   return { VERSION: VERSION, sha256Hex: sha256Hex, sha256js: sha256js, hex: hex, snapshotText: snapshotText, parseSnapshot: parseSnapshot, pickWinners: pickWinners,
-    ruleText: ruleText, parseRule: parseRule, ticketsFor: ticketsFor, carry: carry, weightCap: weightCap, multiplier: multiplier };
+    ruleText: ruleText, parseRule: parseRule, ticketsFor: ticketsFor, isqrt: isqrt, base: base, carry: carry, weightCap: weightCap, multiplier: multiplier };
 });

@@ -473,7 +473,7 @@ details summary{cursor:pointer}
 .state .w{font:400 .6em var(--mono);letter-spacing:-.01em}
 .state-n{margin:20px 0 0;font-size:15.5px;color:var(--haze);max-width:62ch}
 .state-n .m{color:var(--laser2)}
-.h-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:52px 0 0;border-block:1px solid var(--line)}
+.h-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border-block:1px solid var(--line)}
 .h-stats div{padding:20px 20px 18px 0}
 .h-stats div + div{padding-left:22px;border-left:1px solid var(--line)}
 .h-stats dt{font-size:12.5px;color:var(--haze)}

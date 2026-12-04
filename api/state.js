@@ -13,7 +13,7 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r
 // What the list of draws needs, without the long fields.
 function summary(d) {
   return {
-    id: d.id, test: !!d.test, status: d.status, reason: d.reason || null, scheduledAt: d.scheduledAt || null, committedAt: d.committedAt,
+    id: d.id, test: !!d.test, rule: d.holdRule || null, status: d.status, reason: d.reason || null, scheduledAt: d.scheduledAt || null, committedAt: d.committedAt,
     holders: d.holders, tickets: d.tickets || null, snapshotHash: d.snapshotHash, afterRound: d.afterRound,
     round: d.round == null ? null : d.round, drawnAt: d.drawnAt || null, prizeLamports: d.prizeLamports == null ? null : d.prizeLamports,
     winners: (d.winners || []).map((w) => ({ owner: w.owner, amount: w.amount, tickets: w.tickets || null, ticket: w.ticket, of: w.of, paid: w.paid ? { sig: w.paid.sig, lamports: w.paid.lamports } : null })),
@@ -37,7 +37,7 @@ module.exports = async function handler(req, res) {
     brand: c.brand, ticker: c.ticker, mint: c.mint || null, pot: c.pot || null, potLamports,
     nextDrawAt: nextDrawAt(now, c.drawEveryMin), drawEveryMin: c.drawEveryMin, minHold: c.minHold, decimals: c.decimals,
     prizePercent: c.prizePercent, winners: c.winners, xUrl: c.xUrl || null, beacon: 'drand quicknet',
-    holdPerDay: c.holdPerDay, holdMax: c.holdMax, sellRule: c.sellRule, snapshotDays: c.snapshotDays, price,
+    holdPerDay: c.holdPerDay, holdMax: c.holdMax, sellRule: c.sellRule, oddsScale: c.oddsScale, snapshotDays: c.snapshotDays, price,
     live: { store: !!d.store, helius: !!d.sol, mint: !!c.mint, pot: !!c.pot }, draws, now,
   }, 'public, s-maxage=10, stale-while-revalidate=30');
 };

@@ -19,7 +19,7 @@
   const hms = (ms) => hhmm(ms) + ':' + pad(new Date(ms).getUTCSeconds());
   const day = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const utc = (ms) => (ms ? new Date(ms).toUTCString().replace('GMT', 'UTC') : '—');
-  const compact = (n) => (n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n)));
+  const compact = (n) => (n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'K' : String(Math.round(n)));
   const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -83,8 +83,10 @@
   const everyWords = () => { const m = everyMin(); return m === 1440 ? 'Every day' : m === 60 ? 'Every hour' : m > 60 && m % 60 === 0 ? 'Every ' + m / 60 + ' hours' : 'Every ' + m + ' minutes'; };
   const timesWords = () => { const m = everyMin(); return m === 30 ? ':00 and :30 UTC' : m === 60 ? 'the top of every hour (UTC)' : m === 1440 ? 'midnight UTC' : 'every ' + (m % 60 ? m + ' minutes' : m / 60 + ' hours') + ' from midnight UTC'; };
   const nextAt = () => Math.floor(Date.now() / everyMs()) * everyMs() + everyMs();
-  const mult = (h) => Pick.multiplier(h.amount, h.tickets);
-  const holderLine = (h, total) => short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h).toFixed(1) + '×   ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
+  const mult = (h, r) => Pick.multiplier(h.amount, h.tickets, r);
+  const holderLine = (h, total, r) => short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h, r).toFixed(1) + '×   ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
+  // the odds rule in force now: square root of tokens (unless set to linear), times the hold bonus
+  const nowRule = () => (cfg().oddsScale === 'linear' ? null : { scale: 'sqrt', unit: Number(unit()) });
   const heldDays = (h, r) => (h.amount > 0n && r ? (Number((h.weight * 1000n) / h.amount) / 1000) * r.every / 1440 : 0);
   const ketHtml = (s) => '<span class="m">|</span>' + esc(s) + '<span class="m">⟩</span>';
   const kh = (a) => '<span class="m">|</span><span class="w">' + esc(short(a)) + '</span><span class="m">⟩</span>';
@@ -402,7 +404,7 @@
       tip.hidden = false;
       tip.style.left = clamp(e.clientX - r.left, 170, r.width - 170) + 'px';
       tip.style.top = y + 'px';
-      tip.textContent = holderLine(best.h, list.total);
+      tip.textContent = holderLine(best.h, list.total, list.rule);
     });
     hero.addEventListener('pointerleave', hideTip);
     const ro = new ResizeObserver(size);
@@ -454,11 +456,12 @@
       setText(byId('clkLbl'), on || wait ? 'Next collapse' : 'First collapse');
       setText(clock, on ? txt : word);
       clock.classList.toggle('words', !on && !wait);
-      setText(byId('clkAt'), on ? 'at ' + hhmm(start + ev) + ' UTC' : wait ? ' ' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
+      setText(byId('clkAt'), on ? 'until it collapses' : wait ? ' ' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
       byId('rlFill').style.width = f * 100 + '%';
       byId('rlMark').style.left = f * 100 + '%';
       byId('rlMark').hidden = !on;
     }
+    setText(byId('hAt'), on ? txt : wait ? '—' : 'At launch');
     if (pc) {
       setText(byId('pLbl'), on || wait ? 'Next collapse' : 'First collapse');
       setText(pc, on ? txt : word);
@@ -504,7 +507,7 @@
     if (!byId('marq')) return;
     const op = (s) => '<span class="op">' + s + '</span>';
     const rules = [
-      'tickets ' + op('=') + ' tokens ' + op('×') + ' hold bonus',
+      'tickets ' + op('=') + ' ' + (cfg().oddsScale === 'linear' ? '' : '<span class="m">√</span>') + 'tokens ' + op('×') + ' hold bonus',
       'hold bonus ' + op('=') + ' 1' + op('×') + ' + ' + perDay() + op('×') + ' a day, up to ' + holdMax() + op('×'),
       '<span class="m">P</span>(you) ' + op('=') + ' <span class="m">|⟨</span>you<span class="m">|𝜓⟩|²</span> ' + op('=') + ' your tickets ' + op('÷') + ' all tickets',
       'one collapse, ' + everyWords().toLowerCase(),
@@ -591,7 +594,7 @@
           const f = L.byOwner.get(v);
           if (!f) msg = 'Not in the ' + hhmm(L.drawAt) + ' draw right now. A wallet needs ' + compact(cfg().minHold) + '+ tokens to enter.';
           else {
-            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f); mineD = heldDays(f, L.rule); mineM = m;
+            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f, L.rule); mineD = heldDays(f, L.rule); mineM = m;
             msg = 'In the ' + hhmm(L.drawAt) + ' draw right now: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
           }
         } else if (liveSt === 'wait') msg = 'Looking it up…';
@@ -604,7 +607,7 @@
           if (!h) msg = 'Couldn’t load that measurement’s list. Try again in a moment.';
           else if (!f) msg = 'Not in the ' + hhmm(at(d)) + ' measurement. Hold ' + compact(cfg().minHold) + '+ to enter.';
           else {
-            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f); mineD = heldDays(f, h.rule); mineM = m;
+            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f, h.rule); mineD = heldDays(f, h.rule); mineM = m;
             msg = 'In the ' + hhmm(at(d)) + ' measurement: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
           }
         }
@@ -621,7 +624,7 @@
       const p = price();
       setText(byId('oddsUsd'), tokens != null && p ? 'At ' + each(p.usd) + ' a token, ' + compact(tokens) + ' is about ' + money(tokens * p.usd) + '. The minimum, ' + compact(cfg().minHold) + ', is about ' + money(cfg().minHold * p.usd) + '.' : '');
       drawCurve();
-      if (tokens != null && !found) tickets = (BigInt(Math.round(tokens)) * unit() * BigInt(Math.round(m * 1000))) / 1000n;
+      if (tokens != null && !found) tickets = (Pick.base(BigInt(Math.round(tokens)) * unit(), nowRule()) * BigInt(Math.round(m * 1000))) / 1000n;
       setText(byId('oddsTickets'), tickets != null ? compact(tok(tickets)) : '—');
       setText(byId('oddsMult'), tickets != null ? m.toFixed(2) + '×' : '—');
       if (tickets != null && !found && !msg) msg = fmt(Math.round(tokens)) + ' tokens held ' + daysLbl(days) + ' make ' + compact(tok(tickets)) + ' tickets.';
@@ -876,7 +879,7 @@
     body.innerHTML = '<div class="last-top"><div><div class="lt-when">' + (d.test ? 'Test draw at ' + hhmm(a) + ' UTC, ' + day(a) + '. The winner was set by hand, not drawn.' : 'Collapsed at ' + hhmm(a) + ' UTC, ' + day(a)) + '</div><div class="lt-addr">' + esc(w.owner) + '</div></div>'
       + '<div class="lt-won">' + (d.prizeLamports ? sol(d.prizeLamports) : '—') + '<small>SOL</small></div></div>'
       + '<div class="facts"><div><span>Holders in the list</span><b>' + fmt(d.holders) + '</b></div>'
-      + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets).toFixed(2) + '×' : '—') + '</b></div>'
+      + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets, d.rule).toFixed(2) + '×' : '—') + '</b></div>'
       + '<div><span>drand round</span><b>' + (d.round != null ? fmt(d.round) : '—') + '</b></div>'
       + '<div><span>Status</span><b id="lastSt">' + tag(d) + '</b></div>'
       + '<div><span>Payout</span><b id="lastPay">' + (paidSig(d) ? txLink(paidSig(d), 'Solscan') : 'Not paid yet') + '</b></div>'
@@ -922,7 +925,7 @@
       if (i !== hoverIx) { hoverIx = i; paintTape(); }
       tip.hidden = false;
       tip.style.left = clamp(e.clientX - r.left, 150, r.width - 150) + 'px';
-      tip.textContent = holderLine(hd, tape.h.total) + (hd.owner === tape.owner ? '   winner' : '');
+      tip.textContent = holderLine(hd, tape.h.total, tape.h.rule) + (hd.owner === tape.owner ? '   winner' : '');
     });
     cv.addEventListener('pointerleave', () => { hoverIx = -1; tip.hidden = true; paintTape(); });
   }
@@ -966,7 +969,7 @@
       if (i !== hoverI) { hoverI = i; paint(); }
       tipEl.hidden = false;
       tipEl.style.left = clamp(e.clientX - r.left, 160, r.width - 160) + 'px';
-      tipEl.textContent = '#' + h.rank + '   ' + short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h).toFixed(2) + '×   ' + pct(share(h, LIVE));
+      tipEl.textContent = '#' + h.rank + '   ' + short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h, LIVE.rule).toFixed(2) + '×   ' + pct(share(h, LIVE));
     });
     cv.addEventListener('pointerleave', () => { hoverI = -1; tipEl.hidden = true; paint(); });
     const ro = new ResizeObserver(() => paint());
@@ -974,15 +977,8 @@
     function render() {
       if (dead) return;
       const L = liveSt === 'ok' ? LIVE : null, rows = L ? L.rows : [], min = compact(cfg().minHold);
-      // the state, written out: the three biggest amplitudes, then the rest
-      if (L && rows.length) {
-        const terms = rows.slice(0, 3).map((h) => '<span class="tm"><span class="a">' + amp(share(h, L)) + '</span>' + kh(h.owner) + '</span>');
-        setHtml(byId('hEq'), '<span class="tm"><span class="m">|𝜓⟩</span> <span class="op">=</span></span> ' + terms.join(' <span class="op">+</span> ') + (rows.length > 3 ? ' <span class="tm"><span class="op">+</span> <span class="m">⋯</span></span>' : ''));
-        setHtml(byId('hEqN'), (rows.length === 1 ? 'One wallet in superposition, on its own: it takes the ' + hhmm(L.drawAt) + ' UTC collapse for certain.' : plural(rows.length, 'wallet', 'wallets') + ' in superposition. Each one’s chance at the ' + hhmm(L.drawAt) + ' UTC collapse is <span class="m">|α|²</span>, its share of all the tickets. They add up to 1.'));
-      }
       setText(byId('hN'), L ? fmt(rows.length) : '—');
       setText(byId('hT'), L ? compact(tok(L.total)) : '—');
-      setText(byId('hAt'), L ? hhmm(L.drawAt) + ' UTC' : live() ? hhmm(nextAt()) + ' UTC' : '—');
       let meta;
       if (liveSt === 'wait') meta = 'Reading the holders…';
       else if (liveSt === 'missing') meta = 'This copy of the site has no live data. The holder list shows on the live site.';
@@ -1010,7 +1006,7 @@
               + '<td class="mono kt"><a href="https://solscan.io/account/' + encodeURIComponent(h.owner) + '" target="_blank" rel="noopener" title="' + esc(h.owner) + '">' + kh(h.owner) + '</a></td>'
               + '<td class="r">' + compact(tok(h.amount)) + '</td>'
               + '<td class="r hide-s">' + heldWords(heldDays(h, L.rule)) + '</td>'
-              + '<td class="r hide-s">' + mult(h).toFixed(2) + '×</td>'
+              + '<td class="r hide-s">' + mult(h, L.rule).toFixed(2) + '×</td>'
               + '<td class="r hide-m">' + compact(tok(h.tickets)) + '</td>'
               + '<td class="r pc">' + pct(p) + '<small class="sub">' + (p >= 0.5 ? pct(daily(p)) + ' a day' : '1 in ' + fmt(Math.max(1, Math.round(1 / p)))) + '</small><span class="pb" style="--w:' + (100 * p / (top || 1)).toFixed(1) + '%"></span></td></tr>';
           }).join('') + '</tbody></table>';
@@ -1194,7 +1190,7 @@
       const x = mine[0] ? Number((BigInt(mine[0].ticket) * 1000000n) / h.total) / 1e4 : 0;
       s4.set(same ? 'ok' : 'no', (same ? 'Re-running it here collapses to the same wallet.' : 'Re-running it here gives a different result.')
         + '<div class="mt"><canvas class="mini" id="miniTape" role="img" aria-label="The holders as bands, the winner in gold, a needle on the winning ticket"></canvas><i class="needle' + (still ? '' : ' go') + '" style="--x:' + x + '%"></i></div>'
-        + kv(mine.map((w, i) => ['Winner' + (mine.length > 1 ? ' ' + (i + 1) : ''), esc(w.owner) + '<br>Ticket ' + fmt(tok(w.ticket)) + ' of ' + fmt(tok(w.of)) + '. Holds ' + fmt(tok(w.amount)) + ' tokens × ' + Pick.multiplier(w.amount, w.tickets).toFixed(2) + ' = ' + fmt(tok(w.tickets)) + ' tickets.'])));
+        + kv(mine.map((w, i) => ['Winner' + (mine.length > 1 ? ' ' + (i + 1) : ''), esc(w.owner) + '<br>Ticket ' + fmt(tok(w.ticket)) + ' of ' + fmt(tok(w.of)) + '. Holds ' + fmt(tok(w.amount)) + ' tokens: ' + (h.rule && h.rule.scale === 'sqrt' ? '√' + fmt(tok(w.amount)) : fmt(tok(w.amount))) + ' × ' + Pick.multiplier(w.amount, w.tickets, h.rule).toFixed(2) + ' = ' + fmt(tok(w.tickets)) + ' tickets.'])));
       const cv = byId('miniTape');
       if (cv && mine[0]) paintStrip(cv, h, mine[0].owner, -1);
     }

@@ -91,3 +91,16 @@ test('a sell halves (or resets) the hold time of what is kept, and the rule is i
   const p = Pick.parseSnapshot(Pick.snapshotText(meta, [{ owner: 'A', amount: '500', weight: '12500' }]));
   assert.equal(p.rule.sell, 'half');
 });
+
+test('square-root odds: 11 times the tokens is about 3.3 times the chance, and the hold bonus still multiplies', () => {
+  const r = { every: 30, perDay: 1000, max: 5, sell: 'half', scale: 'sqrt', unit: 1000000 };
+  assert.deepEqual(Pick.parseRule(Pick.ruleText(r)), r);
+  const big = Pick.ticketsFor(13300000n * 1000000n, 0n, r), small = Pick.ticketsFor(1200000n * 1000000n, 0n, r);
+  assert.equal(big, 3646916n * 1000n + (big % 1000n), 'sqrt(13.3M) is about 3,647 tickets');
+  assert.ok(Math.abs(Number(big) / Number(small) - 3.33) < 0.01);
+  const amount = 1000000n * 1000000n, twoDays = 96n * amount;   // held two days: 3x
+  const t = Pick.ticketsFor(amount, twoDays, r);
+  assert.equal(Pick.multiplier(amount, t, r), 3);
+  assert.equal(t, 3000n * 1000000n);
+  for (const n of [0n, 1n, 2n, 15n, 16n, 17n, 10n ** 30n + 7n]) { const q = Pick.isqrt(n); assert.ok(q * q <= n && (q + 1n) * (q + 1n) > n, String(n)); }
+});

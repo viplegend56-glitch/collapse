@@ -39,7 +39,7 @@ test('only wallets that can win, most tickets first, everyone at 1x before any d
   assert.equal(r.holders.length, 5);
   assert.deepEqual(r.holders.map((h) => h[0]), s.people.slice().reverse(), 'biggest first');
   assert.ok(r.holders.every((h) => h[2] === '0'));
-  assert.equal(r.tickets, String(15 * 300000 * 1e6));
+  assert.equal(r.tickets, String([1, 2, 3, 4, 5].reduce((s, i) => s + Pick.isqrt(BigInt(i * 300000) * 10n ** 12n), 0n)), 'tickets: the square root of the tokens');
   assert.equal(r.prev, null);
 });
 

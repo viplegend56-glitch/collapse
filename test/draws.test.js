@@ -204,7 +204,7 @@ test('the configured sell rule is sealed into each list and applied to the next'
   const a = (await D.advance(s.deps, T + 1000)).committed;
   const b = (await D.advance(s.deps, T + 30 * 60000 + 1000)).committed;
   const second = Pick.parseSnapshot(await s.deps.store.getSnapshot(b.id));
-  assert.match(await s.deps.store.getSnapshot(a.id), /\nrule hold every=30 perday=1000 max=5 sell=half\n/);
+  assert.match(await s.deps.store.getSnapshot(a.id), /\nrule hold every=30 perday=1000 max=5 sell=half scale=sqrt unit=1000000\n/);
   // 21:00: the first holder sells half.
   const [p0] = s.people;
   s.deps.sol.holders = async () => ({ slot: 3, holders: s.holders.map((h) => ({ owner: h.owner, amount: BigInt(h.amount) / (h.owner === p0 ? 2n : 1n) })) });
@@ -276,4 +276,22 @@ test('a test winner queued for the next draw takes that slot, marked as a test',
   await s.deps.store.setNext({ winner: DEV });
   const d4 = (await D.advance(s.deps, T + 90 * 60000 + 3000)).committed;
   assert.ok(!d4.test && d4.status === 'committed');
+});
+
+test('reset clears this coin’s record and nothing else', async () => {
+  const redis = fakeRedis(), s = setup(), other = 'Othr1111111111111111111111111111111111pump';
+  s.deps.store = makeStore(redis, MINT);
+  const o = makeStore(redis, other);
+  await D.commit(s.deps, T + 4000, '2026-12-04-2000', T);
+  await D.commit(s.deps, T + 30 * 60000 + 4000, '2026-12-04-2030', T + 30 * 60000);
+  await s.deps.store.setNext({ winner: s.people[0] });
+  await o.putDraw({ id: '2026-12-04-2000' }); await o.addToIndex('2026-12-04-2000', T);
+  assert.equal(await s.deps.store.wipe(), 2);
+  assert.deepEqual(await s.deps.store.index(), []);
+  assert.equal(await s.deps.store.getDraw('2026-12-04-2000'), null);
+  assert.equal(await s.deps.store.getSnapshot('2026-12-04-2030'), null);
+  assert.equal(await s.deps.store.getNext(), null);
+  assert.deepEqual(await o.index(), ['2026-12-04-2000'], 'another coin’s record is untouched');
+  const d = await D.commit(s.deps, T + 60 * 60000 + 4000, '2026-12-04-2100', T + 60 * 60000);
+  assert.equal(d.prev, null, 'hold times start over');
 });

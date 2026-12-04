@@ -20,7 +20,7 @@ function fakeRedis() {
     fn.calls++;
     if (cmd === 'GET') return alive(k) ? m.get(k) : null;
     if (cmd === 'MGET') return [k, v, ...opts].filter((x) => x !== undefined).map((x) => (alive(x) ? m.get(x) : null));
-    if (cmd === 'DEL') { m.delete(k); exp.delete(k); return 1; }
+    if (cmd === 'DEL') { for (const x of [k, v, ...opts].filter((y) => y !== undefined)) { m.delete(x); exp.delete(x); z.delete(x); } return 1; }
     if (cmd === 'SET') {
       if (opts.includes('NX') && alive(k)) return null;
       m.set(k, v); exp.delete(k);
@@ -35,7 +35,8 @@ function fakeRedis() {
     }
     if (cmd === 'ZREVRANGE') {
       const s = [...(z.get(k) || new Map()).entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1)).map((e) => e[0]);
-      return s.slice(Number(v), Number(opts[0]) + 1);
+      const end = Number(opts[0]);
+      return s.slice(Number(v), end < 0 ? s.length + end + 1 : end + 1);
     }
     throw new Error('fake redis: ' + cmd);
   };

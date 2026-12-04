@@ -66,6 +66,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
 .tw .row .field.sm{flex:1;min-width:150px}
 .tw .row .btn{height:46px}
 .dr .test{color:#FF9DB0}
+.cd{font:400 inherit/1 var(--mono);color:var(--gold);font-variant-numeric:tabular-nums}
 .hl{margin-top:18px;max-height:420px;overflow:auto;border-block:1px solid var(--line)}
 .hl table{width:100%;border-collapse:collapse;font-size:14px}
 .hl th{position:sticky;top:0;background:#130F26;font-weight:400;font-size:12.5px;color:var(--haze);text-align:left;padding:10px 10px 10px 0}
@@ -142,8 +143,14 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
       <p class="msg" id="dMsg" aria-live="polite"></p>
       <div id="draws"></div>
       <div class="tw">
+        <h3>Start over</h3>
+        <p>Clears every draw for this CA from the site and from this panel, and everyone’s hold time starts again from 1×. Use it when you’re done testing.</p>
+        <div class="row"><button class="btn ghost" type="button" id="rBtn">Reset the draws</button></div>
+        <p class="msg" id="rMsg" aria-live="polite"></p>
+      </div>
+      <div class="tw">
         <h3>Test a win</h3>
-        <p>Pick a holder. When the timer runs out, the next draw goes to them.</p>
+        <p>Pick a holder. When the timer runs out, the next draw goes to them. Next draw in <b class="cd" id="cd1">--:--</b></p>
         <div class="hf"><input class="field" id="hSearch" spellcheck="false" placeholder="Search the holders"><span class="msg" id="hInfo">Loading the holders…</span></div>
         <div class="hl" id="hTable"></div>
         <input type="hidden" id="tWin">
@@ -260,7 +267,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
       + row(!!s.mint, 'Coin', s.mint ? esc(s.token && s.token.name ? s.token.name : s.mint) + (s.token && s.token.symbol ? ' ($' + esc(s.token.symbol) + ')' : '') : 'Not set yet.')
       + row(!!s.pot, 'Pot wallet', s.pot ? (c.potLamports != null ? solTxt(c.potLamports) : 'Saved.') : 'Not set yet.')
       + row(cronOk, 'Scheduler', cron, c.cronAt && !cronOk ? 'wait' : '')
-      + row(!!ready, 'Draws', ready ? 'Next one at ' + hhmm(S.nextDrawAt) + ' UTC, then every ' + g.drawEveryMin + ' minutes. Wallets need ' + Number(g.minHold).toLocaleString('en-US') + '+ tokens.' : 'They start once Helius, the CA and the pot wallet are in.');
+      + row(!!ready, 'Draws', ready ? 'Next one in <b class="cd">--:--</b>, then every ' + g.drawEveryMin + ' minutes. Wallets need ' + Number(g.minHold).toLocaleString('en-US') + '+ tokens.' : 'They start once Helius, the CA and the pot wallet are in.');
     const cp = $('#cronCopy');
     if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText($('#cronUrl').value); cp.textContent = 'Copied'; } catch (_) { $('#cronUrl').select(); cp.textContent = 'Select it'; } setTimeout(() => { cp.textContent = 'Copy'; }, 1500); };
   }
@@ -301,7 +308,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
   function queued() {
     const q = S && S.queued, el = $('#tQueued');
     el.hidden = !q;
-    if (q) el.innerHTML = 'Waiting for the ' + hhmm(q.at || S.nextDrawAt) + ' UTC draw: ' + esc(q.winner.slice(0, 4) + '…' + q.winner.slice(-4)) + (q.sol ? ', ' + esc(q.sol) + ' SOL' : '') + '. <button class="btn ghost" type="button" id="tCancel" style="height:36px;margin-left:8px">Cancel</button>';
+    if (q) el.innerHTML = 'The next draw, in <b class="cd">--:--</b>, goes to ' + esc(q.winner.slice(0, 4) + '…' + q.winner.slice(-4)) + (q.sol ? ', ' + esc(q.sol) + ' SOL' : '') + '. <button class="btn ghost" type="button" id="tCancel" style="height:36px;margin-left:8px">Cancel</button>';
     const c = $('#tCancel');
     if (c) c.onclick = async () => { try { await api({ action: 'unqueue' }); say($('#tMsg'), 'Cancelled. The next draw is a real one.', 'ok'); refresh(); } catch (er) { say($('#tMsg'), er.message, 'bad'); } };
   }
@@ -313,7 +320,8 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
       const j = await fetch('/api/holders', { cache: 'no-store' }).then((r) => r.json());
       if (!j.live) { H = null; say($('#hInfo'), j.reason === 'no_mint' ? 'Holders show once the CA is in.' : 'Holders show once Helius and the CA are in.'); $('#hTable').innerHTML = ''; return; }
       const dec = 10n ** BigInt(j.decimals || 6), r = j.rule;
-      const rows = j.holders.map(([o, a, w], i) => { const A = BigInt(a), W = BigInt(w), b = W * BigInt(r.every) * BigInt(r.perDay) / 1440000n, cap = A * BigInt(r.max - 1); return { o, rank: i + 1, tok: Number(A / dec), t: A + (b < cap ? b : cap) }; });
+      const isqrt = (n) => { if (n < 2n) return n; let x = BigInt(Math.floor(Math.sqrt(Number(n)))); while (x * x > n) x--; while ((x + 1n) * (x + 1n) <= n) x++; return x; };
+      const rows = j.holders.map(([o, a, w], i) => { const A = BigInt(a), W = BigInt(w), b = W * BigInt(r.every) * BigInt(r.perDay) / 1440000n, cap = A * BigInt(r.max - 1), held = A + (b < cap ? b : cap); return { o, rank: i + 1, tok: Number(A / dec), t: r.scale === 'sqrt' ? isqrt(A * BigInt(r.unit)) * held / A : held }; });
       const tot = rows.reduce((x, h) => x + h.t, 0n) || 1n;
       rows.forEach((h) => { h.p = Number(h.t * 1000000n / tot) / 1e6; });
       H = rows;
@@ -337,9 +345,23 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     const m = $('#tMsg'), w = $('#tWin').value.trim();
     if (!w) return say(m, 'Pick a holder first.', 'bad');
     say(m, 'Setting it…');
-    try { const j = await api({ action: 'queue', winner: w, sol: $('#tSol').value }); say(m, 'Done. The ' + hhmm(j.at) + ' UTC draw goes to ' + w.slice(0, 4) + '…' + w.slice(-4) + '.', 'ok'); $('#tWin').value = ''; drawHolders(); refresh(); }
+    try { const j = await api({ action: 'queue', winner: w, sol: $('#tSol').value }); say(m, 'Done. The next draw goes to ' + w.slice(0, 4) + '…' + w.slice(-4) + '.', 'ok'); $('#tWin').value = ''; drawHolders(); refresh(); }
     catch (er) { say(m, er.message, 'bad'); }
   };
+  // ---- the live countdown to the next draw
+  setInterval(() => {
+    if (!S) return;
+    const ev = (S.cfg.drawEveryMin || 30) * 60000, left = Math.max(0, Math.ceil((Math.ceil(Date.now() / ev) * ev - Date.now()) / 1000));
+    const t = (left >= 3600 ? pad(Math.floor(left / 3600)) + ':' : '') + pad(Math.floor(left / 60) % 60) + ':' + pad(left % 60);
+    document.querySelectorAll('.cd').forEach((e) => { e.textContent = t; });
+  }, 1000);
+  $('#rBtn').onclick = async () => {
+    if (!confirm('Reset the draws? Every draw for this CA disappears from the site and the panel, and hold times start over. This can’t be undone.')) return;
+    say($('#rMsg'), 'Resetting…');
+    try { const j = await api({ action: 'reset' }); say($('#rMsg'), 'Done: ' + j.removed + ' draws cleared.', 'ok'); refresh(); loadHolders(); }
+    catch (er) { say($('#rMsg'), er.message, 'bad'); }
+  };
+
   // ---- draws and payouts
   document.addEventListener('click', async (e) => {
     const t = e.target, m = $('#dMsg');
