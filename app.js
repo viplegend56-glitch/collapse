@@ -529,52 +529,40 @@
   // ---- odds: an amount, a time held on the curve, and the chance against everyone in the next
   // draw right now (or, without the live list, the latest sealed one)
   const human = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60000)) + ' min' : ms < 2 * 864e5 ? +(ms / 3600e3).toFixed(1) + ' h' : ms < 120 * 864e5 ? +(ms / 864e5).toFixed(1) + ' days' : Math.round(ms / (30 * 864e5)) + ' months');
-  function parseAmount(v) {
-    const m = /^([\d,._\s]+)\s*([kmb])?$/i.exec(v.trim());
-    if (!m) return null;
-    const n = Number(m[1].replace(/[,_\s]/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1);
-    return isFinite(n) && n > 0 ? n : null;
-  }
   const NOODDS = { update() {} };
   function makeOdds() {
-    const inp = byId('oddsIn'), rng = byId('oddsRange'), svg = byId('holdSvg'), curve = byId('curve');
+    const inp = byId('oddsIn'), svg = byId('holdSvg');
     const X0 = 50, X1 = 590, YT = 26, YB = 180;   // the plot inside the 600 × 230 viewBox
-    let days = 2, mineD = null, mineM = null, dragging = false, run = 0;
+    let run = 0, asked = '', why = null;
     const endD = () => capDays() * 1.35;
     const xOf = (d) => X0 + (X1 - X0) * clamp(d / endD(), 0, 1);
     const yOf = (m) => YB - (YB - YT) * ((m - 1) / Math.max(0.0001, holdMax() - 1));
-    const multOf = (d) => Math.min(holdMax(), 1 + d * perDay());
     const daysLbl = (d) => (d < 1 / 24 ? 'just bought' : d < 1 ? Math.round(d * 24) + ' h' : +d.toFixed(1) + (d >= 1.95 ? ' days' : ' day'));
-    const LO = Math.log10(2e5);   // the slider runs 200K to 200M, on a log scale
-    const fromRange = () => { const n = Math.pow(10, LO + (3 * Number(rng.value)) / 1000), q = Math.pow(10, Math.floor(Math.log10(n)) - 1); return Math.round(n / q) * q; };
-    const syncRange = () => rng.style.setProperty('--p', rng.value / 10 + '%');
-    function drawCurve() {
-      const cap = capDays(), mx = holdMax(), d = mineD != null ? mineD : days, m = mineM != null ? mineM : multOf(d);
+    function drawCurve(d, m) {   // the hold bonus over time, with this wallet's place on it
+      const cap = capDays(), mx = holdMax(), has = d != null;
+      d = has ? d : 0; m = has ? m : 1;
       const kx = xOf(Math.min(d, endD())), ky = yOf(clamp(m, 1, mx)), cx = xOf(cap), top = yOf(mx);
       const stepD = cap <= 6 ? 1 : cap <= 14 ? 2 : Math.ceil(cap / 6);
-      let s = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E6CFF" stop-opacity=".5"/><stop offset="1" stop-color="#8E6CFF" stop-opacity="0"/></linearGradient></defs>';
+      let g = '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E6CFF" stop-opacity=".5"/><stop offset="1" stop-color="#8E6CFF" stop-opacity="0"/></linearGradient></defs>';
       for (const v of [1, (1 + mx) / 2, mx]) {
-        s += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + yOf(v) + '" y2="' + yOf(v) + '" stroke="rgba(226,218,255,' + (v === 1 ? '.28' : '.1') + ')"' + (v === 1 ? '' : ' stroke-dasharray="2 6"') + '/>'
+        g += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + yOf(v) + '" y2="' + yOf(v) + '" stroke="rgba(226,218,255,' + (v === 1 ? '.28' : '.1') + ')"' + (v === 1 ? '' : ' stroke-dasharray="2 6"') + '/>'
           + '<text x="' + (X0 - 14) + '" y="' + (yOf(v) + 4) + '" text-anchor="end">' + +v.toFixed(1) + '×</text>';
       }
       for (let t = 0; t <= cap + 1e-9; t += stepD) {
         const x = xOf(t), lastTick = t + stepD > cap + 1e-9;
-        s += '<line x1="' + x + '" x2="' + x + '" y1="' + YB + '" y2="' + (YB + 6) + '" stroke="rgba(226,218,255,.28)"/>'
+        g += '<line x1="' + x + '" x2="' + x + '" y1="' + YB + '" y2="' + (YB + 6) + '" stroke="rgba(226,218,255,.28)"/>'
           + '<text x="' + x + '" y="' + (YB + 26) + '" text-anchor="middle">' + (t === 0 ? 'bought' : t + (lastTick ? (t === 1 ? ' day' : ' days') : '')) + '</text>';
       }
-      const area = 'M' + X0 + ' ' + YB + 'L' + X0 + ' ' + yOf(1) + (d <= cap ? 'L' + kx + ' ' + ky : 'L' + cx + ' ' + top + 'L' + kx + ' ' + top) + 'L' + kx + ' ' + YB + 'Z';
-      s += '<path d="' + area + '" fill="url(#gArea)"/>'
-        + '<path d="M' + X0 + ' ' + yOf(1) + 'L' + cx + ' ' + top + 'L' + X1 + ' ' + top + '" fill="none" stroke="#BCA9FF" stroke-width="2" stroke-linejoin="round"/>'
-        + '<text x="' + X1 + '" y="' + (top - 12) + '" text-anchor="end">capped at ' + mx + '×</text>'
-        + '<line x1="' + kx + '" x2="' + kx + '" y1="' + ky + '" y2="' + YB + '" stroke="#BCA9FF" stroke-opacity=".7" stroke-dasharray="3 4"/>'
-        + '<circle cx="' + kx + '" cy="' + ky + '" r="17" fill="#8E6CFF" fill-opacity=".16"/>'
-        + '<circle class="knob-ring" cx="' + kx + '" cy="' + ky + '" r="8" fill="#0B0916" stroke="#BCA9FF" stroke-width="2"/>'
-        + '<circle cx="' + kx + '" cy="' + ky + '" r="3" fill="#BCA9FF"/>';
-      svg.innerHTML = s;
-      svg.setAttribute('aria-valuemax', String(+endD().toFixed(2)));
-      svg.setAttribute('aria-valuenow', String(+d.toFixed(2)));
-      svg.setAttribute('aria-valuetext', daysLbl(d) + ', ' + m.toFixed(1) + ' times');
-      setText(byId('holdVal'), daysLbl(d) + ', ' + m.toFixed(1) + '×');
+      g += '<path d="M' + X0 + ' ' + yOf(1) + 'L' + cx + ' ' + top + 'L' + X1 + ' ' + top + '" fill="none" stroke="#BCA9FF" stroke-width="2" stroke-linejoin="round"/>'
+        + '<text x="' + X1 + '" y="' + (top - 12) + '" text-anchor="end">capped at ' + mx + '×</text>';
+      if (has) {
+        const area = 'M' + X0 + ' ' + YB + 'L' + X0 + ' ' + yOf(1) + (d <= cap ? 'L' + kx + ' ' + ky : 'L' + cx + ' ' + top + 'L' + kx + ' ' + top) + 'L' + kx + ' ' + YB + 'Z';
+        g = g.replace('</defs>', '</defs><path d="' + area + '" fill="url(#gArea)"/>')
+          + '<line x1="' + kx + '" x2="' + kx + '" y1="' + ky + '" y2="' + YB + '" stroke="#BCA9FF" stroke-opacity=".7" stroke-dasharray="3 4"/>'
+          + '<circle cx="' + kx + '" cy="' + ky + '" r="17" fill="#8E6CFF" fill-opacity=".16"/><circle cx="' + kx + '" cy="' + ky + '" r="8" fill="#0B0916" stroke="#BCA9FF" stroke-width="2"/><circle cx="' + kx + '" cy="' + ky + '" r="3" fill="#BCA9FF"/>';
+      }
+      svg.innerHTML = g;
+      setText(byId('holdVal'), has ? m.toFixed(2) + '×' : '—');
     }
     function readout(p) {
       const big = byId('oddsBig');
@@ -585,92 +573,54 @@
       setText(byId('oddsDay'), dd >= 0.995 ? '99%+' : (100 * dd).toFixed(dd < 0.1 ? 2 : 1) + '%');
       setText(byId('oddsWait'), human(everyMs() / p));
     }
+    function show(msg, tone, w) {   // w: { tokens, days, mult, tickets, p } for a wallet in the draw
+      const n = byId('oddsNote'), pr = price();
+      setText(n, msg);
+      n.className = 'w-msg' + (tone ? ' ' + tone : '');
+      setText(byId('wTok'), w && w.tokens != null ? compact(w.tokens) : '—');
+      setText(byId('wHeld'), w && w.days != null ? daysLbl(w.days) : '—');
+      setText(byId('wUsd'), w && w.tokens != null && pr ? money(w.tokens * pr.usd) : '—');
+      setText(byId('oddsTickets'), w && w.tickets != null ? compact(tok(w.tickets)) : '—');
+      setText(byId('oddsMult'), w && w.mult != null ? w.mult.toFixed(2) + '×' : '—');
+      readout(w && w.p);
+      drawCurve(w && w.days != null ? w.days : null, w && w.mult);
+    }
     async function update() {
-      const me = ++run, v = inp.value.trim(), note = byId('oddsNote'), basis = byId('oddsBasis');
-      const L = LIVE && LIVE.rows ? LIVE : null, d = lastReal() || drawsList().find((x) => x.tickets && !x.test);
-      let tokens = null, m = multOf(days), tickets = null, found = false, msg = '';
-      mineD = null; mineM = null;
-      if (ADDR.test(v)) {
-        if (L) {
-          const f = L.byOwner.get(v);
-          if (!f) msg = 'Not in the next draw right now. A wallet needs ' + compact(cfg().minHold) + '+ tokens to enter.';
-          else {
-            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f, L.rule); mineD = heldDays(f, L.rule); mineM = m;
-            msg = 'In the next draw right now: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
-          }
-        } else if (liveSt === 'wait') msg = 'Looking it up…';
-        else if (!d || !d.tickets) msg = 'Wallet lookups start with the first measurement.';
-        else {
-          setText(note, 'Looking it up…');
-          const h = await holdersOf(d.id);
-          if (me !== run) return;
-          const f = h && h.holders.find((x) => x.owner === v);
-          if (!h) msg = 'Couldn’t load that measurement’s list. Try again in a moment.';
-          else if (!f) msg = 'Not in the last measurement. Hold ' + compact(cfg().minHold) + '+ to enter.';
-          else {
-            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f, h.rule); mineD = heldDays(f, h.rule); mineM = m;
-            msg = 'In the last measurement: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
-          }
-        }
-      } else {
-        const dollars = /^\$|usd$/i.test(v), n = parseAmount(v.replace(/^\$\s*/, '').replace(/\s*usd$/i, ''));
-        const t = n == null ? null : dollars ? (price() ? n / price().usd : null) : n;
-        if (n == null) msg = v ? 'Paste a wallet address, or type an amount like 2.5m or $50.' : 'Slide to an amount, or paste your wallet.';
-        else if (t == null) msg = 'The price isn’t available right now. Type a number of tokens instead.';
-        else if (t < cfg().minHold) msg = 'Below the ' + compact(cfg().minHold) + ' minimum' + (price() ? ' (about ' + money(cfg().minHold * price().usd) + ' right now)' : '') + ', so not in the draw.';
-        else tokens = Math.round(t);
+      const me = ++run, v = inp.value.trim(), L = liveSt === 'ok' && LIVE && LIVE.rows ? LIVE : null, basis = byId('oddsBasis'), min = compact(cfg().minHold);
+      try { if (!v || ADDR.test(v)) localStorage.setItem('collapse_wallet', v); } catch (_) { /* fine */ }
+      setText(basis, L ? 'Against everyone in the next draw right now: ' + plural(L.rows.length, 'wallet', 'wallets') + ', ' + compact(tok(L.total)) + ' tickets.' : '');
+      if (!v) return show('Paste a wallet address above.');
+      if (!ADDR.test(v)) return show('That doesn’t look like a Solana wallet address.', 'out');
+      if (liveSt === 'wait') return show('Looking it up…');
+      if (liveSt === 'missing') return show('This copy of the site has no live data. Check on the live site.', 'out');
+      if (liveSt === 'off') return show('Odds show once the coin is live.', 'out');
+      if (!L) return show('Couldn’t read the holders just now. Trying again in a minute.', 'out');
+      const f = L.byOwner.get(v);
+      if (f) {
+        const p = Number((f.tickets * 1000000n) / (L.total || 1n)) / 1e6, days = heldDays(f, L.rule);
+        return show('You’re in the next draw: number ' + f.rank + ' of ' + fmt(L.rows.length) + ' by tickets.', 'in', { tokens: tok(f.amount), days, mult: mult(f, L.rule), tickets: f.tickets, p });
       }
-      curve.classList.toggle('locked', found);
-      setText(byId('amtVal'), tokens != null ? compact(tokens) : '—');
-      const p = price();
-      setText(byId('oddsUsd'), tokens != null && p ? 'At ' + each(p.usd) + ' a token, ' + compact(tokens) + ' is about ' + money(tokens * p.usd) + '. The minimum, ' + compact(cfg().minHold) + ', is about ' + money(cfg().minHold * p.usd) + '.' : '');
-      drawCurve();
-      if (tokens != null && !found) tickets = (Pick.base(BigInt(Math.round(tokens)) * unit(), nowRule()) * BigInt(Math.round(m * 1000))) / 1000n;
-      setText(byId('oddsTickets'), tickets != null ? compact(tok(tickets)) : '—');
-      setText(byId('oddsMult'), tickets != null ? m.toFixed(2) + '×' : '—');
-      if (tickets != null && !found && !msg) msg = fmt(Math.round(tokens)) + ' tokens held ' + daysLbl(days) + ' make ' + compact(tok(tickets)) + ' tickets.';
-      const all = L ? (found ? L.total : L.total + (tickets || 0n)) : 0n;
-      if (tickets != null && L && all > 0n) {
-        readout(Number((tickets * 1000000n) / all) / 1e6);
-        setText(basis, 'Against everyone in the next draw right now: ' + plural(L.rows.length, 'wallet', 'wallets') + ', ' + compact(tok(L.total)) + ' tickets.');
-      } else if (tickets != null && d && d.tickets) {
-        const T = BigInt(d.tickets);
-        readout(Number((tickets * 1000000n) / (found ? T : T + tickets)) / 1e6);
-        setText(basis, 'Against the last list: ' + fmt(d.holders) + ' holders, ' + compact(tok(T)) + ' tickets.');
-      } else {
-        readout(null);
-        setText(basis, tickets == null ? '' : live() ? 'The chances show once the holders are read.' : 'The chances show after launch, against the real list.');
+      // not in the list: ask why (holds too little, holds none, can't win)
+      if (asked !== v) {
+        asked = v; why = null;
+        show('Looking it up…');
+        why = await fetch(API + '/api/holders?wallet=' + encodeURIComponent(v), { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+        if (me !== run) return;
       }
-      setText(note, msg);
+      const w = why || {};
+      if (w.status === 'below') {
+        const t = tok(w.amount);
+        return show('You hold ' + fmt(t) + ' tokens. You need ' + min + '+ to be in the draw' + (price() ? ', about ' + money(Math.max(0, cfg().minHold - t) * price().usd) + ' more.' : '.'), 'out', { tokens: t });
+      }
+      if (w.status === 'none') return show('This wallet doesn’t hold the coin. Buy ' + min + '+ to be in the draw.', 'out', { tokens: 0 });
+      if (w.status === 'excluded') return show('This wallet can’t win: it’s the pot or a team wallet.', 'out');
+      if (w.status === 'program') return show('That’s a program account (a pool or the bonding curve), not a wallet.', 'out');
+      if (w.status === 'in') { asked = ''; return show('You just came in. Updating…'); }
+      show('Couldn’t check that wallet just now. Try again in a moment.', 'out');
     }
-    function fromPointer(e) {
-      const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * 600;
-      days = Math.round(clamp((vx - X0) / (X1 - X0), 0, 1) * endD() * 24) / 24;
-      update();
-    }
-    svg.addEventListener('pointerdown', (e) => { if (mineD != null) return; dragging = true; try { svg.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } fromPointer(e); });
-    svg.addEventListener('pointermove', (e) => { if (dragging) fromPointer(e); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(ev, () => { dragging = false; });
-    svg.addEventListener('keydown', (e) => {
-      if (mineD != null) return;
-      const k = e.key;
-      let d = days;
-      if (k === 'ArrowRight' || k === 'ArrowUp') d += 0.25; else if (k === 'ArrowLeft' || k === 'ArrowDown') d -= 0.25;
-      else if (k === 'PageUp') d += 1; else if (k === 'PageDown') d -= 1; else if (k === 'Home') d = 0; else if (k === 'End') d = capDays();
-      else return;
-      e.preventDefault();
-      days = clamp(d, 0, endD());
-      update();
-    });
-    rng.addEventListener('input', () => { inp.value = fmt(fromRange()); syncRange(); rng.setAttribute('aria-valuetext', inp.value + ' tokens'); update(); });
-    inp.addEventListener('input', () => {
-      const n = parseAmount(inp.value);
-      const v = inp.value.trim(), t = /^\$|usd$/i.test(v) ? (price() && n != null ? n / price().usd : null) : n;
-      if (t != null && t > 0 && !ADDR.test(v)) { rng.value = String(Math.round(clamp(((Math.log10(t) - LO) / 3) * 1000, 0, 1000))); syncRange(); }
-      update();
-    });
-    inp.value = fmt(fromRange());
-    syncRange();
+    inp.addEventListener('input', () => { asked = ''; update(); });
+    try { inp.value = localStorage.getItem('collapse_wallet') || ''; } catch (_) { /* fine */ }
+    drawCurve(null);
     return { update };
   }
 

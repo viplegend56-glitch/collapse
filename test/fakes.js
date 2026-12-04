@@ -48,6 +48,7 @@ function fakeSolana(holders, extra = {}) {
     calls: 0,
     async holders() { this.calls++; return { slot: 300000123, holders: holders.map((h) => ({ owner: h.owner, amount: BigInt(h.amount) })) }; },
     async balance() { return extra.pot == null ? 5e9 : extra.pot; },
+    async tokenBalance(o) { const h = holders.find((x) => x.owner === o); return h ? BigInt(h.amount) : 0n; },
     async transfers(sig) { return (extra.txs || {})[sig] || null; },
   };
 }

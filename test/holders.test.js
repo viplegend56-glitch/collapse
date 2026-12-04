@@ -94,3 +94,16 @@ test('when the chain read fails, the last copy is shown, marked stale', async ()
   fresh.sol.holders = async () => { throw new Error('rpc down'); };
   await assert.rejects(liveHolders(fresh.deps, T));
 });
+
+test('a pasted wallet: in the draw, holding too little, holding none, or not able to win', async () => {
+  const { walletStatus } = require('../lib/holders');
+  const s = setup(), small = s.holders[8].owner, nobody = wallet();
+  s.sol.tokenBalance = async (o) => BigInt((s.holders.find((h) => h.owner === o) || { amount: '0' }).amount);
+  assert.equal((await walletStatus(s.deps, s.people[2], T)).status, 'in');
+  assert.deepEqual(await walletStatus(s.deps, small, T), { live: true, status: 'below', amount: String(9000 * 1e6), minHold: 200000, decimals: 6 });
+  assert.equal((await walletStatus(s.deps, nobody, T)).status, 'none');
+  assert.equal((await walletStatus(s.deps, DEV, T)).status, 'excluded');
+  assert.equal((await walletStatus(s.deps, POT, T)).status, 'excluded');
+  assert.equal((await walletStatus(s.deps, s.holders[5].owner, T)).status, 'program');
+  assert.equal((await walletStatus(setup({ MINT: '' }).deps, nobody, T)).live, false);
+});

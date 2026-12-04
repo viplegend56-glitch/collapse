@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=10">
+<link rel="stylesheet" href="/style.css?v=11">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -38,20 +38,21 @@
 <main id="main" class="page" tabindex="-1">
   <section class="sec" aria-labelledby="oddsH">
     <div class="wrap">
-      <header class="sh"><span class="ket" aria-hidden="true">odds</span><h1 id="oddsH">Hold more. Hold longer.<em>Tickets grow with the square root of your tokens, times a hold bonus.</em></h1></header>
+      <header class="sh"><span class="ket" aria-hidden="true">odds</span><h1 id="oddsH">Check your odds.<em>Paste your wallet to see your chance in the next draw.</em></h1></header>
       <div class="odds in">
         <div class="ctl">
-          <label class="fl" for="oddsIn">Wallet or amount</label>
-          <input class="field" id="oddsIn" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste a wallet, or type 2.5m or $50">
-          <div class="amt">
-            <div class="amt-h"><span class="fl" id="amtLbl">Tokens held</span><b id="amtVal">—</b></div>
-            <input class="rng" id="oddsRange" type="range" min="0" max="1000" value="233" aria-labelledby="amtLbl" aria-valuetext="1,000,000 tokens">
-            <div class="scale" aria-hidden="true"><span>200K</span><span>2M</span><span>20M</span><span>200M</span></div>
-          </div>
+          <label class="fl" for="oddsIn">Your wallet</label>
+          <input class="field" id="oddsIn" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste your wallet address">
+          <p class="w-msg" id="oddsNote" aria-live="polite">Paste a wallet address above.</p>
+          <dl class="w-grid">
+            <div><dt>Tokens</dt><dd id="wTok">—</dd></div>
+            <div><dt>Held for</dt><dd id="wHeld">—</dd></div>
+            <div><dt>Worth</dt><dd id="wUsd">—</dd></div>
+          </dl>
           <div class="hold">
-            <div class="hold-h"><span class="fl" id="holdLbl">Time held</span><b id="holdVal">—</b></div>
-            <div class="curve" id="curve">
-              <svg id="holdSvg" viewBox="0 0 600 230" role="slider" tabindex="0" aria-labelledby="holdLbl" aria-valuemin="0" aria-valuemax="4" aria-valuenow="2"></svg>
+            <div class="hold-h"><span class="fl" id="holdLbl">Hold bonus</span><b id="holdVal">—</b></div>
+            <div class="curve locked" id="curve">
+              <svg id="holdSvg" viewBox="0 0 600 230" role="img" aria-labelledby="holdLbl"></svg>
             </div>
             <p class="hint" id="sellHint">Sell any amount and the hold time on what you keep is cut in half.</p>
           </div>
@@ -65,9 +66,7 @@
             <div><dt>Chance in a day</dt><dd id="oddsDay">—</dd></div>
             <div><dt>Typical wait</dt><dd id="oddsWait">—</dd></div>
           </dl>
-          <p class="r-note" id="oddsNote"></p>
           <p class="r-basis" id="oddsBasis"></p>
-          <p class="r-basis" id="oddsUsd"></p>
           <p class="r-all"><a href="/holders">Everyone’s odds, live</a></p>
         </div>
       </div>
@@ -98,7 +97,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=10"></script>
-<script src="/app.js?v=10"></script>
+<script src="/pick.js?v=11"></script>
+<script src="/app.js?v=11"></script>
 </body>
 </html>
