@@ -14,7 +14,7 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r
 // What the list of draws needs, without the long fields.
 function summary(d) {
   return {
-    id: d.id, test: !!d.test, rule: d.holdRule || null, status: d.status, reason: d.reason || null, scheduledAt: d.scheduledAt || null, committedAt: d.committedAt,
+    id: d.id, test: !!d.test, rule: d.holdRule || null, holdFromChain: d.holdFromChain == null ? null : d.holdFromChain, status: d.status, reason: d.reason || null, scheduledAt: d.scheduledAt || null, committedAt: d.committedAt,
     holders: d.holders, tickets: d.tickets || null, snapshotHash: d.snapshotHash, afterRound: d.afterRound,
     round: d.round == null ? null : d.round, drawnAt: d.drawnAt || null, prizeLamports: d.prizeLamports == null ? null : d.prizeLamports,
     winners: (d.winners || []).map((w) => ({ owner: w.owner, amount: w.amount, tickets: w.tickets || null, ticket: w.ticket, of: w.of, paid: w.paid ? { sig: w.paid.sig, lamports: w.paid.lamports } : null })),

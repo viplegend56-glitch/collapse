@@ -14,13 +14,15 @@ function wallet() {
   return b58(publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
 }
 function fakeRedis() {
-  const m = new Map(), exp = new Map(), z = new Map();
+  const m = new Map(), exp = new Map(), z = new Map(), hs = new Map();
   const alive = (k) => { if (exp.has(k) && Date.now() > exp.get(k)) { m.delete(k); exp.delete(k); } return m.has(k); };
   const fn = async (cmd, k, v, ...opts) => {
     fn.calls++;
     if (cmd === 'GET') return alive(k) ? m.get(k) : null;
     if (cmd === 'MGET') return [k, v, ...opts].filter((x) => x !== undefined).map((x) => (alive(x) ? m.get(x) : null));
-    if (cmd === 'DEL') { for (const x of [k, v, ...opts].filter((y) => y !== undefined)) { m.delete(x); exp.delete(x); z.delete(x); } return 1; }
+    if (cmd === 'DEL') { for (const x of [k, v, ...opts].filter((y) => y !== undefined)) { m.delete(x); exp.delete(x); z.delete(x); hs.delete(x); } return 1; }
+    if (cmd === 'HSET') { const h = hs.get(k) || new Map(), kv = [v, ...opts]; for (let i = 0; i + 1 < kv.length; i += 2) h.set(kv[i], kv[i + 1]); hs.set(k, h); return 1; }
+    if (cmd === 'HGETALL') { const h = hs.get(k); return h ? [...h].flat() : []; }
     if (cmd === 'SET') {
       if (opts.includes('NX') && alive(k)) return null;
       m.set(k, v); exp.delete(k);

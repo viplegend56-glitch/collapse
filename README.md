@@ -5,12 +5,18 @@ you've held it, the better your odds.
 
 - **Tickets = tokens × hold bonus.** Every token earns +1× per day it's held, up to 5×
   (`HOLD_PER_DAY`, `HOLD_MAX`). New buys start at 1×. Sell any amount and the hold time on what you
-  keep is cut in half (`SELL_RULE`); dropping under `MIN_HOLD` (200,000 tokens) resets you to 1×.
-  A sell is seen as a lower balance at a draw than at the one before, so sending tokens to another
-  wallet counts too.
+  keep is cut in half (`SELL_RULE`). Sending tokens to another wallet counts as a sell.
+- **Hold time comes from the chain**, like a trading terminal's: each wallet's buys, sells and
+  transfers of the coin are read from Solana through Helius (`lib/age.js`), from its first buy, so
+  people who held before the CA was set here keep their hold time, and a sell lowers it whenever it
+  happened. The scheduler reads the wallets it hasn't read yet and those whose balance moved, a
+  minute at a time (`HISTORY_RPS`, default 5 Helius calls a second). On a paid Helius plan that is
+  one call per wallet (`getTransactionsForAddress`); on the free plan it reads each wallet's
+  transactions with the coin, so the first full read of a big coin takes a while. A wallet not read
+  yet counts from the last sealed list until it is. The Holders page says how far the reading has got.
 - **Seal:** at :00 and :30 UTC, every wallet holding at least `MIN_HOLD` tokens is written into a
-  snapshot with its tokens and its hold weight (token-draws), carried over from the previous
-  draw's sealed list. Its SHA-256 is published straight away, then the current drand round number
+  snapshot with its tokens and its hold weight (token-draws), from its history on Solana (or carried
+  over from the previous draw's sealed list until that's read). Its SHA-256 is published straight away, then the current drand round number
   is noted.
 - **Measure:** the draw uses the drand round 10 rounds (30 seconds) after the one noted. drand is
   the public randomness beacon run by the League of Entropy (Cloudflare, Protocol Labs, EPFL and
@@ -86,7 +92,8 @@ These have defaults and are only set in Vercel:
 | `RESERVE_SOL` | Kept in the pot wallet for fees. Default 0.02. |
 | `WINNERS` | Winners per draw, 1 to 10. Default 1. |
 | `DRAW_EVERY_MIN` | Minutes between draws: 5, 10, 15, 20, 30, 60 and so on (must divide a day). Default 30. |
-| `SNAPSHOT_DAYS` | Days each holder list is kept. Default 14; 0 keeps them forever (more storage). Hold time carries over from the previous list, so if the site is down longer than this, everyone restarts at 1×. |
+| `SNAPSHOT_DAYS` | Days each holder list is kept. Default 14; 0 keeps them forever (more storage). |
+| `HISTORY_RPS` | Helius calls a second spent reading holders' history for hold times. Default 5 (the free plan allows 10). |
 | `HOLD_PER_DAY` | Bonus each token earns per day held. Default 1 (+1× a day). |
 | `HOLD_MAX` | The most a token can count for. Default 5 (5×, reached after 4 days at the default rate). |
 | `SELL_RULE` | What a sell does to the hold time of the tokens kept. `half` (default) cuts it in half, `reset` starts it over, `none` leaves it alone (only the sold tokens lose theirs). |

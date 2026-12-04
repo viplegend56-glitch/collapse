@@ -104,12 +104,13 @@
   // How many times your tokens count: tickets / tokens, e.g. 2.4
   function multiplier(amount, tickets, r) { var b = base(amount, r); return b > 0n ? Number(BigInt(tickets) * 1000n / b) / 1000 : 1; }
 
-  // meta: { id, mint, slot, minRaw, prev, rule }  holders: [{ owner, amount, weight }] (integer strings or BigInt)
+  // meta: { id, mint, slot, minRaw, prev, rule, hold }  holders: [{ owner, amount, weight }] (integer strings or BigInt)
   // Without a rule it writes the original v1 file (tokens only).
   function snapshotText(meta, holders) {
     var rows = holders.slice().sort(byOwner), v2 = !!meta.rule;
     var head = [v2 ? V2 : V1, 'draw ' + meta.id, 'mint ' + meta.mint, 'slot ' + meta.slot, 'min ' + String(meta.minRaw)];
     if (v2) head.push('prev ' + (meta.prev || '-'), 'rule ' + ruleText(meta.rule));
+    if (v2 && meta.hold) head.push('hold ' + meta.hold);   // 'chain': hold times read from each wallet's history on Solana
     head.push('holders ' + rows.length);
     var lines = rows.map(function (h) { return h.owner + ' ' + String(h.amount) + (v2 ? ' ' + String(h.weight || 0) : ''); });
     return head.join('\n') + '\n\n' + lines.join('\n') + (lines.length ? '\n' : '');

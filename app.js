@@ -951,7 +951,10 @@
       else if (liveSt === 'off') meta = liveWhy === 'no_mint' ? 'The holder list shows once the CA is set.' : 'The holder list isn’t connected yet.';
       else if (liveSt === 'down') meta = 'Couldn’t read the holders just now. Trying again in a minute.';
       else meta = 'CA ' + short(L.mint) + ', read from Solana ' + ago(L.at) + (L.stale ? ' (the last read; Solana didn’t answer just now)' : '') + ' and refreshed every minute. '
-        + (L.prev ? 'Hold times carry over from the last list.' : 'No list has been sealed yet, so everyone starts at 1×.');
+        + (L.hist && L.hist.have ? 'Hold times come from each wallet’s own buys, sells and transfers on Solana'
+          + (L.hist.have < L.hist.of ? ' (read for ' + fmt(L.hist.have) + ' of ' + fmt(L.hist.of) + ' wallets so far; the rest are being read now and count from 1× until then).' : '.')
+          : L.hist ? 'Each wallet’s hold time is being read from its history on Solana; until then everyone counts from 1×.'
+          : L.prev ? 'Hold times carry over from the last list.' : 'No list has been sealed yet, so everyone starts at 1×.');
       setText(byId('hMeta'), meta);
       byId('hSpec').hidden = !rows.length;
       byId('hFindBox').hidden = !rows.length;
@@ -1127,9 +1130,16 @@
       if (ws.length) s5.set(ws.every((w) => w.paid) ? 'ok' : 'wait', ws.map((w) => esc(w.owner) + ': ' + (w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : 'not paid')).join('<br>'));
       return;
     }
-    const sH = step(ol, 'Hold time carried over');
+    const fromChain = !!(h && h.meta && h.meta.hold === 'chain');
+    const sH = step(ol, fromChain ? 'Hold times, from Solana' : 'Hold time carried over');
     if (!h) sH.set('wait', 'Needs the list first.');
     else if (!h.rule) sH.set('ok', 'This list counts tokens only, with no hold bonus.');
+    else if (fromChain) {
+      sH.set('chain', 'Each wallet’s hold time was read from its own history on Solana (its buys, sells and transfers of the coin) when this list was sealed. '
+        + 'It is written into the list above, so it was fixed before the roll. Re-reading that history takes a Helius key, so it isn’t re-run here.'
+        + kv([['Rule', '+' + h.rule.perDay / 1000 + '× per day held, up to ' + h.rule.max + '×. Buys start at 1×. ' + sellWords(h.rule.sell)],
+          ['Read from Solana', d.holdFromChain != null ? fmt(d.holdFromChain) + ' of ' + fmt(h.holders.length) + ' wallets; the rest carried over from the last list' : fmt(h.holders.length) + ' wallets']]));
+    }
     else if (!h.meta.prev || h.meta.prev === '-') sH.set('ok', 'The first measurement on record: every holder starts at 1×.' + kv([['Rule', '+' + h.rule.perDay / 1000 + '× per day held, up to ' + h.rule.max + '×']]));
     else {
       const ph = await holdersOf(h.meta.prev);
