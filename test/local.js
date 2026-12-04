@@ -61,8 +61,8 @@ if (FAKE) {
 
 const ROUTES = {};
 for (const f of fs.readdirSync(path.join(ROOT, 'api'))) ROUTES['/api/' + f.replace(/\.js$/, '')] = require(path.join(ROOT, 'api', f));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff' };
-const PAGES = new Set(['index.html', 'holders.html', 'odds.html', 'how.html', 'draws.html', 'verify.html', 'admin.html', 'app.js', 'pick.js', 'fx.js', 'style.css']);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff', '.json': 'application/json' };
+const PAGES = new Set(['index.html', 'holders.html', 'odds.html', 'how.html', 'draws.html', 'verify.html', 'admin.html', 'app.js', 'pick.js', 'fx.js', 'style.css', 'version.json']);
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');

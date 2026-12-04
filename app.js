@@ -30,7 +30,13 @@
   const setHtml = (el, v) => { if (el && el.innerHTML !== v) el.innerHTML = v; };
   const byId = (id) => document.getElementById(id);
   const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-  const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // A device set to reduce motion gets a still page, unless its visitor turned the motion on here.
+  const askStill = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  let motionOn = false;
+  try { motionOn = localStorage.getItem('cl-motion') === 'on'; } catch (_) { /* storage blocked */ }
+  const still = askStill && !motionOn;
+  // the version this page was built as (its own script's ?v=), to compare with the newest one
+  const BUILD = (() => { const m = /[?&]v=([\w.-]+)/.exec((document.currentScript && document.currentScript.src) || ''); return m ? m[1] : ''; })();
   const C = { silver: '#EEEAF7', haze: '#A39DBD', dim: '#827C9A', laser: '#8E6CFF', laser2: '#BCA9FF', gold: '#F3C56E' };
   const F = { sans: '"Collapse Sans", "Helvetica Neue", Arial, sans-serif', serif: '"Collapse Serif", Georgia, serif', mono: '"Collapse Mono", ui-monospace, Menlo, monospace' };
   // drand quicknet: a round every 3 seconds since genesis. Same constants as lib/beacon.js.
@@ -435,7 +441,7 @@
     else if (!live()) { txt = 'Waiting for launch'; tone = 'idle'; plate.release(); }
     else if (newest && newest.status === 'committed' && now - at(newest) < everyMs()) {
       txt = 'Measuring. The roll lands 30 seconds after the lock.'; sup = true; plate.setMeasuring(true); plate.release();
-    } else if (last && (still || now < showLastUntil || (intro && now >= intro.from && now < intro.until))) {
+    } else if (last && (now < showLastUntil || (intro && now >= intro.from && now < intro.until))) {
       plate.setMeasuring(false); plate.collapseTo(last.winners[0].owner, heroInfo(last));
       txt = (last.test ? 'Test draw, winner set by hand: ' : now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse: ') + short(last.winners[0].owner); tone = 'gold';
     } else {
@@ -949,7 +955,7 @@
       setText(byId('hMeta'), meta);
       byId('hSpec').hidden = !rows.length;
       byId('hFindBox').hidden = !rows.length;
-      byId('hCloudBox').hidden = !rows.length || !cloud;
+      if (byId('hCloudBox')) byId('hCloudBox').hidden = !rows.length || !cloud;
       if (cloud && rows.length) cloud.setData(rows, L.total, L.at);
       setText(byId('hTapeR'), L && rows.length ? fmt(tok(L.total)) + ' tickets' : '');
       // the list
@@ -1181,7 +1187,7 @@
     holdersOf(newest.id).then((h) => { if (h && p === plate) { plate.setData(newest.id, h); syncHero(); } });
   }
   function renderAll() {
-    renderSettings(); renderPot(); renderPrice(); renderMarquee(); renderDraws(); renderLast(); renderHow(); hp.render(); tick(); odds.update();
+    renderSettings(); renderPot(); renderPrice(); renderMarquee(); renderDraws(); renderLast(); renderHow(); hp.render(); tick(); odds.update(); renderMotion();
     plate.relayout();
   }
   function mount(first) {
@@ -1237,7 +1243,8 @@
   let curPath = norm(location.pathname), navId = 0;
   function fetchPage(path) {
     if (!pages.has(path)) {
-      pages.set(path, fetch(path, { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : null))
+      // the copy that matches this script: a new version is a new address, so no stale copy answers
+      pages.set(path, fetch(path + (BUILD ? '?u=' + encodeURIComponent(BUILD) : ''), { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : null))
         .then((t) => (t ? new DOMParser().parseFromString(t, 'text/html') : null)).catch(() => null)
         .then((d) => { if (!d || !d.querySelector('main')) pages.delete(path); return d; }));
     }
@@ -1274,15 +1281,8 @@
     const m = document.querySelector('main');
     if (m) m.focus({ preventScroll: true });
   }
-  // The switch: the old page falls back into the point that was clicked and the new one opens out of
-  // it behind a ring of light (CSS ::view-transition-*). Keys and back/forward open from the middle.
-  function aim(from) {
-    const w = window.innerWidth, h = window.innerHeight, x = clamp(from ? from.x : w / 2, 0, w), y = clamp(from ? from.y : h * 0.4, 0, h), st = document.documentElement.style;
-    st.setProperty('--vx', Math.round(x) + 'px');
-    st.setProperty('--vy', Math.round(y) + 'px');
-    st.setProperty('--vR', Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 60) + 'px');
-  }
-  async function go(href, push, y, from) {
+  async function go(href, push, y) {
+    if (newer) { location.assign(fresh(href, newer)); return; }   // the site was updated: load the new version in full
     const u = new URL(href, location.href), path = norm(u.pathname), me = ++navId;
     if (push) history.replaceState(Object.assign({}, history.state, { y: window.scrollY }), '');
     const doc = await fetchPage(path);
@@ -1293,23 +1293,22 @@
       try { swap(doc, path); jump(y); }
       catch (e) { console.error(e); location.reload(); }
     };
-    if (document.startViewTransition && !still) { aim(from); document.startViewTransition(run); }
+    if (document.startViewTransition && !still) document.startViewTransition(run);   // a quick fade (CSS)
     else run();
   }
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest && e.target.closest('a[href]'), u = ours(a);
     if (!u) return;
-    const path = norm(u.pathname), ar = a.getBoundingClientRect();
-    const from = e.detail > 0 && (e.clientX || e.clientY) ? { x: e.clientX, y: e.clientY } : { x: ar.left + ar.width / 2, y: ar.top + ar.height / 2 };
+    const path = norm(u.pathname);
     if (path === curPath) {
       if (u.hash) return;                            // a hash on this page: the browser handles it
       e.preventDefault();
-      if (location.hash) go(u.href, true, undefined, from);   // back to the plain page (e.g. the latest draw on /verify)
+      if (location.hash) go(u.href, true);           // back to the plain page (e.g. the latest draw on /verify)
       else window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
     } else {
       e.preventDefault();
-      go(u.href, true, undefined, from);
+      go(u.href, true);
     }
     const mn = $('details.menu');
     if (mn) mn.open = false;
@@ -1324,8 +1323,8 @@
     go(location.href, false, e.state && e.state.y);
   });
 
-  // ---- a draw that lands while you're on another page (or scrolled past the hero): a ring of light
-  // across the screen from a short note saying who it collapsed to. Test draws say so.
+  // ---- a draw that lands while you're on another page (or scrolled past the hero): a short note
+  // saying who it collapsed to. Test draws say so.
   let noteTimer = 0;
   function hideNote() {
     const el = byId('qToast');
@@ -1353,17 +1352,51 @@
     requestAnimationFrame(() => el.classList.add('on'));
     clearTimeout(noteTimer);
     noteTimer = setTimeout(hideNote, 12000);
-    if (still) return;
-    const r = el.querySelector('.qt-dot').getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight, x = r.left + r.width / 2, y = r.top + r.height / 2;
-    const b = document.createElement('div');
-    b.className = 'qburst';
-    b.setAttribute('aria-hidden', 'true');
-    b.style.setProperty('--bx', x + 'px');
-    b.style.setProperty('--by', y + 'px');
-    b.style.setProperty('--bR', Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 160) + 'px');
-    document.body.appendChild(b);
-    setTimeout(() => b.remove(), 1700);
   }
+
+  // ---- staying current. GitHub Pages lets browsers (and its own servers) reuse a page for about ten
+  // minutes, so right after an update a visitor can be handed the old page. Each page asks for the
+  // newest version number (version.json, past every cache) and, if it is behind, loads the new
+  // version: at once if it has only just opened or is in the background, otherwise on the next link.
+  let newer = '';
+  const bornAt = Date.now();
+  function fresh(href, v) { const u = new URL(href, location.href); u.searchParams.set('u', v); return u.pathname + u.search + u.hash; }
+  async function checkVersion() {
+    if (!BUILD || newer) return;
+    let v = '';
+    try {
+      const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) v = String(((await r.json()) || {}).v || '');
+    } catch (_) { return; }   // offline, or no version file: nothing to do
+    const num = /^\d+$/.test(v) && /^\d+$/.test(BUILD);
+    if (!v || v === BUILD || (num && +v < +BUILD)) return;
+    newer = v;
+    let tried = '';
+    try { tried = sessionStorage.getItem('cl-up') || ''; } catch (_) { /* storage blocked */ }
+    if (tried === v) return;   // already reloaded once for this version: the next link loads it in full
+    if (Date.now() - bornAt < 8000 || document.hidden) {
+      try { sessionStorage.setItem('cl-up', v); } catch (_) { /* storage blocked */ }
+      location.replace(fresh(location.href, v));
+    }
+  }
+  if (new URLSearchParams(location.search).has('u')) {   // tidy the address after such a load
+    const u = new URL(location.href);
+    u.searchParams.delete('u');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }
+
+  // ---- the motion switch, for devices set to reduce motion: a note on the home page and a button in
+  // the footer turn the animations on here (and the button off again)
+  function renderMotion() {
+    const note = byId('stillNote');
+    if (note) note.hidden = !still;
+    for (const b of $$('.f-motion')) { b.hidden = !askStill; setText(b, motionOn ? 'Turn animations off' : 'Turn animations on'); }
+  }
+  document.addEventListener('click', (e) => {
+    if (!(e.target.closest && e.target.closest('[data-motion]'))) return;
+    try { if (motionOn) localStorage.removeItem('cl-motion'); else localStorage.setItem('cl-motion', 'on'); } catch (_) { return; }
+    location.reload();
+  });
 
   // ---- load and keep fresh
   let loading = false, firstLoad = true;
@@ -1400,11 +1433,6 @@
     const to = h === 'check' || h.startsWith('check-') ? '/verify' + (h.length > 6 ? '#' + h.slice(6) : '') : { odds: '/odds', how: '/how', obs: '/draws', proof: '/how', faq: '/how', holders: '/holders' }[h];
     if (to) { location.replace(to); return; }
   }
-  if (document.startViewTransition && !still && !byId('vtRing')) {
-    const vr = document.createElement('div');
-    vr.id = 'vtRing'; vr.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(vr);
-  }
   pages.set(curPath, Promise.resolve(document.cloneNode(true)));   // this page as it arrived, for coming back to it
   history.replaceState(Object.assign({}, history.state, { y: window.scrollY }), '');
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -1415,5 +1443,8 @@
   load();
   setInterval(tick, 1000);
   setInterval(load, 15000);
+  setTimeout(checkVersion, 1200);
+  setInterval(checkVersion, 300000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) checkVersion(); });
   setTimeout(() => PATHS.forEach((p) => fetchPage(p)), 2500);   // the other pages, ahead of the first click
 })();

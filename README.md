@@ -135,19 +135,28 @@ that is up to 48 payouts a day.
   swaps its content in and starts its parts. A direct visit, the back button and a refresh work as
   before; if anything goes wrong it falls back to a normal load.
 - They share `style.css`, `fx.js` and `app.js`; each part of `app.js` only runs on the page that has
-  it. The pages load them as `style.css?v=15`, `fx.js?v=15` and `app.js?v=15`: when any of them
-  changes, raise that number in every page, so no browser pairs a new page with an old saved script.
+  it. The pages load them as `style.css?v=17`, `fx.js?v=17` and `app.js?v=17`: when any of them
+  changes, raise that number in every page and in `version.json`, so no browser pairs a new page
+  with an old saved script.
+- Updates reach people without a hard refresh. GitHub Pages lets browsers (and its own servers) reuse
+  a page for about ten minutes, so right after an upload a visitor can be handed the old page. Each
+  page checks `version.json` (past every cache) and, if it is behind, loads the new version: at once
+  if it has just opened or is in the background, otherwise on the next link. Upload `version.json`
+  with the rest.
+- A device set to reduce motion (on Windows: Settings, Accessibility, Visual effects, Animation
+  effects off) gets a still page: the whole wave, no moving parts. The home page says so and has a
+  "Turn them on" link, and the footer a "Turn animations on/off" button; the choice is kept in that
+  browser.
 - The quantum is drawn, not claimed: the home page's wave is the holders' odds as a wavefunction
   (its height over a holder is the amplitude, its square the share of the tickets) and it collapses
   onto each winner; `how` draws a draw as a quantum circuit; `holders` shows every wallet as a point
   orbiting the pot (nearer the middle and brighter means better odds). The randomness is drand's,
   and the site says so.
-- `fx.js` holds the effects: headings and the wordmark arrive as a wave of points that collapses into
-  the letters; while a draw is being measured the wordmark is a cloud of points; a mouse over it
-  knocks a few loose; and the holders' cloud. Moving between pages, the old page falls back into the
-  point you clicked and the new one opens out of it behind a ring of light. When a draw lands while
-  you're on another page, a ring crosses the screen and a note names the winner (test draws say
-  they are tests). With "reduce motion" on, none of it moves.
+- `fx.js` holds the effects: headings and the wordmark arrive as a wave of points that lands in the
+  letters, left to right, the real text showing where they land; while a draw is being measured the
+  wordmark fizzes with points; a mouse over it knocks a few loose; and the holders' cloud. Moving
+  between pages is a quick fade. When a draw lands while you're on another page, a note names the
+  winner (test draws say they are tests). With "reduce motion" on, none of it moves.
 - `brand/`: the logo (`collapse-logo.svg`, `collapse-logo-ink.svg` for light backgrounds), the mark,
   the favicons, `icon-1000.png` (the token image), `icon-400.png` and `x-banner.png` (X profile),
   and `og.png`, the picture shown when someone shares the link.

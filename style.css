@@ -346,13 +346,13 @@ details summary{cursor:pointer}
 }
 @media (max-width:1000px){.hide-m{display:none}}
 @media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  .marq-t{animation:none;flex-wrap:wrap;width:auto}
-  .marq-t .mq + .mq{display:none}
-  .mq{flex-wrap:wrap;justify-content:center;row-gap:10px}
-  .psi .dot,.tag.live::before,.st.wait{animation:none}
-  .hero .fade-in{animation:none}
-  .needle.go{animation:none}
+  html:not(.motion){scroll-behavior:auto}
+  html:not(.motion) .marq-t{animation:none;flex-wrap:wrap;width:auto}
+  html:not(.motion) .marq-t .mq + .mq{display:none}
+  html:not(.motion) .mq{flex-wrap:wrap;justify-content:center;row-gap:10px}
+  html:not(.motion) .psi .dot,html:not(.motion) .tag.live::before,html:not(.motion) .st.wait{animation:none}
+  html:not(.motion) .hero .fade-in{animation:none}
+  html:not(.motion) .needle.go{animation:none}
 }
 
 /* ---------- pages ---------- */
@@ -398,16 +398,13 @@ details summary{cursor:pointer}
 .plate-mark{z-index:4}
 .plate-mark b{text-shadow:0 0 18px rgba(243,197,110,.45)}
 
-/* headings arrive as a wave of points that collapses into the letters, left to right (fx.js).
-   Until the script takes over they wait a moment, so the text doesn't flash in first. */
-.word .qw{display:inline-block}
-.qx{position:relative}
+/* headings arrive as a wave of points that lands in the letters, left to right (fx.js): the text
+   is real throughout, shown through a mask that opens behind the points. Until the script takes
+   over the headings wait a moment, so they don't flash in first. */
+.word .qw{display:inline-block;transition:opacity .6s ease}
+.qx,.qxl{position:relative}
 .qfx{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
-.qh,.qh *{color:transparent!important}
-.qh img{opacity:0!important}
-.qr,.qr *{transition:color .36s ease,opacity .6s ease}
-.qr img{transition:opacity .36s ease}
-.word.qd .qw{opacity:.26}
+.word.qd .qw{opacity:.72}
 @keyframes qwait{from,to{opacity:0}}
 .word:not(.qx) .qw,.page .sh h1:not(.qx){animation:qwait 1.5s}
 
@@ -495,22 +492,9 @@ details summary{cursor:pointer}
 .show-s{display:none}
 .plate-mark .pd{display:block;font:italic 13px var(--serif);color:var(--gold);margin-top:4px}
 
-/* moving between pages: the old page falls back into the point you clicked, and the new one opens
-   out of that point behind a ring of light. app.js sets --vx/--vy (the point) and --vR (how far the
-   ring has to go to clear the screen). */
-@property --vr{syntax:'<length>';inherits:false;initial-value:0px}
+/* moving between pages: a quick fade */
 .top{view-transition-name:site-top}
-#vtRing{position:fixed;inset:0;z-index:70;pointer-events:none;view-transition-name:vt-ring}
-::view-transition-old(root){animation:vt-old .64s cubic-bezier(.5,0,.15,1) both;transform-origin:var(--vx,50%) var(--vy,40%)}
-::view-transition-new(root){animation:vt-new .64s cubic-bezier(.5,0,.15,1) both;
-  -webkit-mask-image:radial-gradient(circle at var(--vx,50%) var(--vy,40%),#000 calc(var(--vr) - 1.5px),transparent var(--vr));
-  mask-image:radial-gradient(circle at var(--vx,50%) var(--vy,40%),#000 calc(var(--vr) - 1.5px),transparent var(--vr))}
-::view-transition-old(vt-ring),::view-transition-new(vt-ring){animation:none;opacity:0}
-::view-transition-group(vt-ring){animation:vt-ring .64s cubic-bezier(.5,0,.15,1) both;
-  background:radial-gradient(circle at var(--vx,50%) var(--vy,40%),rgba(243,197,110,0) calc(var(--vr) - 110px),rgba(243,197,110,.13) calc(var(--vr) - 8px),rgba(255,240,214,.95) calc(var(--vr) - 1.5px),rgba(255,240,214,.95) calc(var(--vr) + .5px),rgba(188,169,255,.55) calc(var(--vr) + 3px),rgba(188,169,255,0) calc(var(--vr) + 14px),rgba(188,169,255,.3) calc(var(--vr) + 20px),rgba(188,169,255,0) calc(var(--vr) + 26px),rgba(188,169,255,.15) calc(var(--vr) + 38px),rgba(188,169,255,0) calc(var(--vr) + 44px))}
-@keyframes vt-old{to{transform:scale(.9);filter:brightness(.35)}}
-@keyframes vt-new{from{--vr:0px}to{--vr:var(--vR,150vmax)}}
-@keyframes vt-ring{0%{--vr:0px;opacity:1}78%{opacity:1}100%{--vr:var(--vR,150vmax);opacity:0}}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.2s}
 main:focus{outline:none}
 
 @media (max-width:640px){.tbl .show-s{display:block}}
@@ -528,8 +512,8 @@ main:focus{outline:none}
   .circ{min-width:540px}
 }
 @media (prefers-reduced-motion:reduce){
-  .word:not(.qx) .qw,.page .sh h1:not(.qx){animation:none}
-  .qt,.qt-dot::after{transition:none;animation:none}
+  html:not(.motion) .word:not(.qx) .qw,html:not(.motion) .page .sh h1:not(.qx){animation:none}
+  html:not(.motion) .qt,html:not(.motion) .qt-dot::after{transition:none;animation:none}
 }
 
 /* the X link, as its logo */
@@ -578,7 +562,7 @@ a.xl:hover{border-color:var(--laser2);color:#fff}
 .cloud .tip{top:0}
 .cloud figcaption{margin-top:12px;font-size:13px;line-height:1.5;color:var(--haze);max-width:62ch}
 
-/* a draw landing, on whatever page you're on: a ring of light across the screen and a note */
+/* a draw landing while you're on another page: a short note */
 .qt{position:fixed;left:20px;bottom:20px;z-index:40;display:flex;align-items:center;gap:12px;max-width:min(470px,calc(100vw - 40px));padding:10px 8px 10px 16px;border:1px solid rgba(243,197,110,.45);border-radius:2px;background:rgba(18,14,36,.95);box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:14.5px;line-height:1.4;color:var(--silver);opacity:0;transform:translateY(12px);transition:opacity .35s,transform .35s}
 .qt.on{opacity:1;transform:none}
 .qt[hidden]{display:none}
@@ -590,7 +574,12 @@ a.xl:hover{border-color:var(--laser2);color:#fff}
 .qt-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px rgba(243,197,110,.8)}
 .qt-dot::after{content:"";position:absolute;inset:-6px;border:1px solid rgba(243,197,110,.7);border-radius:50%;animation:qtp 1.6s ease-out infinite}
 @keyframes qtp{from{transform:scale(.4);opacity:1}to{transform:scale(2.4);opacity:0}}
-.qburst{position:fixed;inset:0;z-index:39;pointer-events:none;animation:qburst 1.5s cubic-bezier(.2,.7,.2,1) both;
-  background:radial-gradient(circle at var(--bx,50%) var(--by,50%),rgba(243,197,110,0) calc(var(--vr) - 140px),rgba(243,197,110,.1) calc(var(--vr) - 10px),rgba(255,236,200,.7) calc(var(--vr) - 1px),rgba(255,236,200,.7) var(--vr),rgba(243,197,110,0) calc(var(--vr) + 18px))}
-@keyframes qburst{from{--vr:0px;opacity:1}to{--vr:var(--bR,150vmax);opacity:0}}
 @media (max-width:640px){.qt{left:12px;right:12px;bottom:84px;max-width:none}}
+
+/* a device set to reduce motion gets a still page, and is told so, with a way to turn the motion on */
+.still-note{margin:18px 0 0;max-width:44ch;font-size:14px;line-height:1.5;color:var(--haze)}
+.still-note button{padding:0;border:0;background:none;font:inherit;color:var(--laser2);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.still-note button:hover{color:var(--silver)}
+.f-motion{padding:0 0 2px;border:0;border-bottom:1px solid var(--line2);background:none;font:400 15px var(--sans);color:var(--silver);cursor:pointer;transition:border-color .2s}
+.f-motion:hover{border-color:var(--silver)}
+.still-note[hidden],.f-motion[hidden]{display:none}
