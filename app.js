@@ -999,7 +999,6 @@
     }
     setText(byId('caBtn'), has ? 'Copy CA' : 'CA soon');
     setText(byId('caText'), has ? short(c.mint) : 'CA soon');
-    if (byId('caKey')) byId('caKey').hidden = !has;
     for (const b of [byId('caBtn'), byId('copyCa')]) if (b) b.setAttribute('aria-disabled', String(!has));
     const chart = has ? 'https://dexscreener.com/solana/' + encodeURIComponent(c.mint) : '#';
     if (byId('chart')) { byId('chart').setAttribute('aria-disabled', String(!has)); byId('chart').href = chart; }

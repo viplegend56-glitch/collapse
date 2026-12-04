@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=11">
+<link rel="stylesheet" href="/style.css?v=12">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -46,15 +46,18 @@
         <h1 class="word" id="h1"><span class="sr">Collapse</span><span class="qs" aria-hidden="true"><span class="qg a"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span><span class="qg b"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span><span class="qw"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span></span></h1>
         <p class="sub fade-in d2" id="heroSub"><span>Every 30 minutes,</span> <span>one holder takes the pot.</span></p>
         <div class="ca fade-in d3">
-          <button class="btn" type="button" id="copyCa" aria-disabled="true"><span class="mono" id="caText">CA soon</span><span class="k" id="caKey">Copy</span></button>
-          <a class="btn ghost" id="chart" href="#" target="_blank" rel="noopener" aria-disabled="true">Chart</a>
-          <a class="btn ghost hide-s" href="/odds">Your odds</a>
+          <div class="cacard">
+            <img class="cc-i" src="/brand/collapse-icon.svg" alt="" width="42" height="42">
+            <div class="cc-n"><b>$COLLAPSE</b><span>Hold it to be in every draw</span></div>
+            <span class="cc-a mono" id="caText">CA soon</span>
+            <button class="cc-b" type="button" id="copyCa" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2"/></svg><span id="caKey">Copy CA</span></button>
+            <a class="cc-b" id="chart" href="#" target="_blank" rel="noopener" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13.5V9M8 13.5V3M13 13.5V6.5"/></svg>Chart</a>
+          </div>
         </div>
       </div>
       <div class="readout fade-in d3" aria-live="off">
         <div><div class="ro-l" id="clkLbl">Next collapse</div><div class="ro-v" id="clock">--:--</div><div class="ro-s" id="clkAt">&nbsp;</div></div>
         <div><div class="ro-l" id="potLbl">Pot</div><div class="ro-v gold" id="pot">—</div><div class="ro-s" id="potSub">&nbsp;</div></div>
-        <div id="mcBlock" hidden><div class="ro-l">Market cap</div><div class="ro-v small" id="mcap">—</div><div class="ro-s" id="mcSub" title="Price from DexScreener">&nbsp;</div></div>
       </div>
       <div class="band" id="band" aria-hidden="true"><i class="bl a"><span class="m">𝜓</span>(holders)</i><i class="bl b"><span class="m">|𝜓|²</span> = odds</i></div>
     </div>
@@ -104,7 +107,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=11"></script>
-<script src="/app.js?v=11"></script>
+<script src="/pick.js?v=12"></script>
+<script src="/app.js?v=12"></script>
 </body>
 </html>
