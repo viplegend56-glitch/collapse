@@ -61,14 +61,14 @@ test('a sell shows its penalty before the next seal', async () => {
   const s = setup();
   await D.commit(s.deps, T + 4000, '2026-12-04-2000', T);
   const d = await D.commit(s.deps, T + 30 * 60000 + 4000, '2026-12-04-2030', T + 30 * 60000);
-  const seller = s.people[4], pa = 1500000n * 1000000n, a = 750000n * 1000000n;
+  const seller = s.people[4], pa = 1500000n * 1000000n, a = 1125000n * 1000000n;
   const pw = Pick.parseSnapshot(await s.deps.store.getSnapshot(d.id)).holders.find((h) => h.owner === seller).weight;
   const before = (await liveHolders(s.deps, T + 35 * 60000)).holders.find((h) => h[0] === seller);
   assert.equal(BigInt(before[2]), pw + pa, 'held through one more draw');
-  s.holders.find((h) => h.owner === seller).amount = String(a);   // sells half
+  s.holders.find((h) => h.owner === seller).amount = String(a);   // sells a quarter
   const after = (await liveHolders(s.deps, T + 37 * 60000)).holders.find((h) => h[0] === seller);
   assert.equal(after[1], String(a));
-  assert.equal(BigInt(after[2]), (pw * a / pa) / 2n + a, 'half the age goes with the sold half, the rest is halved (sell=half)');
+  assert.equal(BigInt(after[2]), (pw * a / pa) * a / pa + a, 'a quarter of the age goes with the sold quarter, and the rest drops a quarter (sell=part)');
 });
 
 test('the chain is read at most once a minute, and again for each new draw', async () => {

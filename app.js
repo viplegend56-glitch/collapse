@@ -48,7 +48,7 @@
   // each page's <meta name="api">). 404 means there is no API there; anything else that fails means it
   // isn't answering right now.
   const API = /^(localhost|127\.0\.0\.1|collapse\.test)$/.test(location.hostname) ? '' : ((document.querySelector('meta[name="api"]') || {}).content || '').replace(/\/+$/, '');
-  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 200000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, sellRule: 'half', snapshotDays: 14, price: null, live: { mint: false }, draws: [] };
+  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 200000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, sellRule: 'part', snapshotDays: 14, price: null, live: { mint: false }, draws: [] };
   let S = null, net = 'wait';
   async function getState() {
     try {
@@ -113,7 +113,8 @@
     : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US') : v >= 1 ? '$' + v.toFixed(2) : v >= 0.01 ? '$' + v.toFixed(2) : '$' + Number(v.toPrecision(3)));
   const each = (v) => (v >= 1 ? '$' + v.toFixed(2) : '$' + v.toFixed(Math.min(12, 3 - Math.floor(Math.log10(v)))).replace(/0+$/, '').replace(/\.$/, ''));   // 4 significant digits
   const sellWords = (rule) => (rule === 'reset' ? 'Sell any amount and the hold time on what you keep starts over.' : rule === 'none' ? 'Sell and the tokens you sell take their tickets with them; what you keep keeps its age.'
-    : 'Sell any amount and the hold time on what you keep is cut in half.');
+    : rule === 'half' ? 'Sell any amount and the hold time on what you keep is cut in half.'
+    : 'Sell and the hold time on what you keep drops by the share you sold: sell 25%, it drops 25%.');
 
   // ---- the live list: every wallet in the next draw right now, from /api/holders (the server
   // reads Solana at most once a minute). Tickets are worked out here with pick.js.
@@ -519,7 +520,7 @@
       'hold bonus ' + op('=') + ' 1' + op('×') + ' + ' + perDay() + op('×') + ' a day, up to ' + holdMax() + op('×'),
       '<span class="m">P</span>(you) ' + op('=') + ' <span class="m">|⟨</span>you<span class="m">|𝜓⟩|²</span> ' + op('=') + ' your tickets ' + op('÷') + ' all tickets',
       'one collapse, ' + everyWords().toLowerCase(),
-      cfg().sellRule === 'reset' ? 'sell any amount: hold time starts over' : cfg().sellRule === 'none' ? 'sell: those tokens take their tickets' : 'sell any amount: hold time halves',
+      cfg().sellRule === 'reset' ? 'sell any amount: hold time starts over' : cfg().sellRule === 'none' ? 'sell: those tokens take their tickets' : cfg().sellRule === 'half' ? 'sell any amount: hold time halves' : 'sell 25%: hold time drops 25%',
       shareTxt() + ' to one wallet',
       'randomness from drand, 30 seconds after the lock',
     ];

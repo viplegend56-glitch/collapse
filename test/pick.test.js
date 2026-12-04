@@ -75,8 +75,8 @@ test('odds follow tickets, not just tokens', async () => {
   assert.ok(Math.abs(wins.Aaa / 2000 - 0.5) < 0.05, JSON.stringify(wins));
 });
 
-test('a sell halves (or resets) the hold time of what is kept, and the rule is in the file', () => {
-  const half = { every: 30, perDay: 1000, max: 5, sell: 'half' }, reset = Object.assign({}, half, { sell: 'reset' });
+test('a sell cuts (or halves, or resets) the hold time of what is kept, and the rule is in the file', () => {
+  const half = { every: 30, perDay: 1000, max: 5, sell: 'half' }, reset = Object.assign({}, half, { sell: 'reset' }), part = Object.assign({}, half, { sell: 'part' });
   assert.equal(Pick.ruleText(half), 'hold every=30 perday=1000 max=5 sell=half');
   assert.deepEqual(Pick.parseRule('hold every=30 perday=1000 max=5 sell=half'), half);
   assert.deepEqual(Pick.parseRule('hold every=30 perday=1000 max=5'), { every: 30, perDay: 1000, max: 5, sell: 'none' }, 'older files: a sell only takes its own share');
@@ -87,6 +87,12 @@ test('a sell halves (or resets) the hold time of what is kept, and the rule is i
   assert.equal(Pick.carry(prev, 500n, 1, { every: 30, perDay: 1000, max: 5 }), 24500n, 'proportional: the half kept keeps its age');
   assert.equal(Pick.carry(prev, 500n, 1, half), 12500n, 'sell=half: the half kept loses half its age');
   assert.equal(Pick.carry(prev, 500n, 1, reset), 500n, 'sell=reset: what is kept starts over');
+  assert.equal(Pick.ruleText(part), 'hold every=30 perday=1000 max=5 sell=part');
+  assert.deepEqual(Pick.parseRule('hold every=30 perday=1000 max=5 sell=part'), part);
+  // sell=part: sell 25% and the 75% kept loses 25% of its age (48 draws -> 36), then ages a draw
+  assert.equal(Pick.carry(prev, 750n, 1, part), 750n * 36n + 750n, 'sell=part: sell 25%, the age kept drops 25%');
+  assert.equal(Pick.carry(prev, 500n, 1, part), 12500n, 'sell=part: selling half is the same as halving');
+  assert.equal(Pick.carry(prev, 1500n, 1, part), 49000n, 'sell=part: a buy is no sell');
   const meta = { id: '2026-12-04', mint: 'M', slot: 1, minRaw: '200', prev: '-', rule: half };
   const p = Pick.parseSnapshot(Pick.snapshotText(meta, [{ owner: 'A', amount: '500', weight: '12500' }]));
   assert.equal(p.rule.sell, 'half');

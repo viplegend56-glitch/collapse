@@ -42,6 +42,22 @@ test('hold time from history: buys start at 0, it grows a day at a time, a sell 
   // sold out: nothing
   const gone = Age.fold(rec, { complete: true, events: [{ sig: 's4', slot: 40, t: T0 + 3 * DAY, d: -a }] }, 0n, T0 + 3 * DAY, RULE, EVERY);
   assert.equal(gone.w, '0');
+  assert.equal(rec.r, 'half', 'each record notes the rule it was read under');
+});
+
+test('sell=part: sell 25% and the hold time on what is kept drops 25%', () => {
+  const a = 1000n * U, part = Object.assign({}, RULE, { sell: 'part' });
+  // held 4 days (5x, the top), then sold a quarter: 3 days left on the 750 kept, so 4x
+  const hist = { complete: true, events: [
+    { sig: 'b', slot: 10, t: T0, d: a },
+    { sig: 's', slot: 20, t: T0 + 4 * DAY, d: -a / 4n },
+  ] };
+  const rec = Age.fold(null, hist, (a * 3n) / 4n, T0 + 4 * DAY, part, EVERY);
+  assert.equal(days(BigInt(rec.w), (a * 3n) / 4n), 3);
+  assert.equal(Pick.multiplier((a * 3n) / 4n, Pick.ticketsFor((a * 3n) / 4n, BigInt(rec.w), part), part), 4);
+  assert.equal(rec.r, 'part');
+  // and a day later it is back at the top
+  assert.equal(days(Age.project(rec, (a * 3n) / 4n, T0 + 5 * DAY, part, EVERY), (a * 3n) / 4n), 4);
 });
 
 test('held steadily, the chain gives what the old carry-over gave', () => {
@@ -148,4 +164,14 @@ test('the scheduler reads hold times, and the next seal uses them', async () => 
   // the live list shows the same, and how far along the reading is
   const L = await require('../lib/holders').liveHolders(Object.assign({}, deps, { store: null }), T - 60000);
   assert.deepEqual(L.hist, { have: 2, of: 3 });
+});
+
+test('changing the sell rule sets aside hold times read under the old one, so they are read again', async () => {
+  const redis = fakeRedis(), key = require('../lib/store').keys(MINT).age, A = wallet(), B = wallet(), C = wallet();
+  await redis('HSET', key, A, JSON.stringify({ t: T0, a: '1', w: '0', r: 'part' }));
+  await redis('HSET', key, B, JSON.stringify({ t: T0, a: '1', w: '0', r: 'half' }));
+  await redis('HSET', key, C, JSON.stringify({ t: T0, a: '1', w: '0' }));   // from before records noted their rule: sell=half
+  const seen = (env) => Age.load({ cmd: redis, cfg: config(Object.assign({ MINT }, env)) }).then((m) => [...m.keys()].sort());
+  assert.deepEqual(await seen({}), [A].sort(), 'the default rule (part) keeps only records read under it');
+  assert.deepEqual(await seen({ SELL_RULE: 'half' }), [B, C].sort());
 });

@@ -4,8 +4,9 @@
    1. The snapshot is written one way only: a header, then one "owner amount weight" line per
       holder, sorted by owner. Its SHA-256 is published before any randomness exists. Weight is
       how long the tokens have been held (token-draws); tickets = tokens + the hold bonus. The
-      header's rule says how a sell is treated: "sell=half" halves the hold time of what is kept,
-      "sell=reset" starts it over, and no sell part means a sell only takes its own share.
+      header's rule says how a sell is treated: "sell=part" cuts the hold time of what is kept by
+      the share sold (sell 25%, it drops 25%), "sell=half" halves it, "sell=reset" starts it over,
+      and no sell part means a sell only takes its own share.
    2. The randomness is one round of drand, the League of Entropy's public beacon.
    3. For winner k: r = SHA-256("<snapshot hash>|<round>|<randomness hex>|<k>") read as a number.
       The ticket at r mod (all tickets) wins, counting through the holders in snapshot order. A winner leaves the pool before the next one is picked. */
@@ -60,7 +61,7 @@
   // taken of whole tokens: tickets / unit = sqrt(tokens) x hold bonus.
   function ruleText(r) { return 'hold every=' + r.every + ' perday=' + r.perDay + ' max=' + r.max + (r.sell && r.sell !== 'none' ? ' sell=' + r.sell : '') + (r.scale === 'sqrt' ? ' scale=sqrt unit=' + r.unit : ''); }
   function parseRule(s) {
-    var m = /^hold every=(\d+) perday=(\d+) max=(\d+)(?: sell=(half|reset))?(?: scale=(sqrt) unit=(\d+))?$/.exec(s || '');
+    var m = /^hold every=(\d+) perday=(\d+) max=(\d+)(?: sell=(half|reset|part))?(?: scale=(sqrt) unit=(\d+))?$/.exec(s || '');
     if (!m) return null;
     var r = { every: +m[1], perDay: +m[2], max: +m[3], sell: m[4] || 'none' };
     if (m[5]) { r.scale = m[5]; r.unit = +m[6]; }
@@ -87,15 +88,17 @@
   }
   // The weight a wallet carries into a new draw, from its line in the draw before (or none) and the
   // number of draws in between: tokens it kept keep their age and get `steps` older; tokens it
-  // bought since start at age 0; tokens it sold take their share of the age with them, and under
-  // sell=half (or sell=reset) the age of what it kept is halved (or lost) too. A wallet that wasn't
+  // bought since start at age 0; tokens it sold take their share of the age with them, and the age
+  // of what it kept drops by the share sold too under sell=part (sell 25%, it drops 25%), is halved
+  // under sell=half, or lost under sell=reset. A wallet that wasn't
   // in the last draw (new, sold out, or under the minimum) starts from 0.
   function carry(prev, amount, steps, r) {
     if (!prev) return 0n;
     var a = BigInt(amount), pa = BigInt(prev.amount), pw = BigInt(prev.weight || 0);
     if (pa <= 0n) return 0n;
     var kept = a < pa ? a : pa, age = pw * kept / pa;
-    if (a < pa && r && r.sell === 'half') age = age / 2n;
+    if (a < pa && r && r.sell === 'part') age = age * kept / pa;
+    else if (a < pa && r && r.sell === 'half') age = age / 2n;
     else if (a < pa && r && r.sell === 'reset') age = 0n;
     var w = age + kept * BigInt(Math.max(1, steps));
     if (r) { var cap = weightCap(a, r); if (w > cap) w = cap; }

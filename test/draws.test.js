@@ -212,7 +212,8 @@ test('the configured sell rule is sealed into each list and applied to the next'
   const third = Pick.parseSnapshot(await s.deps.store.getSnapshot(c.id));
   const before = second.holders.find((h) => h.owner === p0), after = third.holders.find((h) => h.owner === p0);
   assert.equal(after.weight, before.weight * after.amount / before.amount / 2n + after.amount, 'the half kept keeps half its age, then ages one draw');
-  assert.equal(config({ SELL_RULE: 'nonsense' }).sellRule, 'half', 'an unknown setting falls back to half');
+  assert.equal(config({ SELL_RULE: 'nonsense' }).sellRule, 'part', 'an unknown setting falls back to part');
+  assert.equal(config({}).sellRule, 'part', 'by default a sell cuts the hold time by the share sold');
   assert.equal(config({}).minHold, 200000);
 });
 

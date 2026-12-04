@@ -4,8 +4,9 @@ Hold the coin. Every 30 minutes one holder wins the whole pot. The more you hold
 you've held it, the better your odds.
 
 - **Tickets = tokens × hold bonus.** Every token earns +1× per day it's held, up to 5×
-  (`HOLD_PER_DAY`, `HOLD_MAX`). New buys start at 1×. Sell any amount and the hold time on what you
-  keep is cut in half (`SELL_RULE`). Sending tokens to another wallet counts as a sell.
+  (`HOLD_PER_DAY`, `HOLD_MAX`). New buys start at 1×. Sell and the hold time on what you keep drops by
+  the share you sold: sell 25%, it drops 25% (`SELL_RULE`). Sending tokens to another wallet counts
+  as a sell.
 - **Hold time comes from the chain**, like a trading terminal's: each wallet's buys, sells and
   transfers of the coin are read from Solana through Helius (`lib/age.js`), from its first buy, so
   people who held before the CA was set here keep their hold time, and a sell lowers it whenever it
@@ -96,7 +97,7 @@ These have defaults and are only set in Vercel:
 | `HISTORY_RPS` | Helius calls a second spent reading holders' history for hold times. Default 5 (the free plan allows 10). |
 | `HOLD_PER_DAY` | Bonus each token earns per day held. Default 1 (+1× a day). |
 | `HOLD_MAX` | The most a token can count for. Default 5 (5×, reached after 4 days at the default rate). |
-| `SELL_RULE` | What a sell does to the hold time of the tokens kept. `half` (default) cuts it in half, `reset` starts it over, `none` leaves it alone (only the sold tokens lose theirs). |
+| `SELL_RULE` | What a sell does to the hold time of the tokens kept. `part` (default) cuts it by the share sold (sell 25%, it drops 25%), `half` cuts it in half, `reset` starts it over, `none` leaves it alone (only the sold tokens lose theirs). Changing it re-reads every wallet's hold time under the new rule. |
 | `DECIMALS` | Token decimals, if not set from the panel (which reads them from the chain). Default 6. |
 | `BRAND`, `TICKER` | Name and ticker. |
 | `ADMIN_KEY` | Optional: a password for `/admin` that takes over from the one set in the panel. |
