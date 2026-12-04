@@ -9,7 +9,7 @@ const { liveHolders } = require('../lib/holders');
 module.exports = async function handler(req, res) {
   if (cors(req, res)) return;
   try {
-    const body = await liveHolders(deps(), Date.now());
+    const body = await liveHolders(await deps(), Date.now());
     send(res, 200, body, body.live ? 'public, s-maxage=30, stale-while-revalidate=60' : 'public, s-maxage=30');
   } catch (e) {
     send(res, 503, { live: false, reason: 'unavailable', error: String(e && e.message || e).slice(0, 160) });

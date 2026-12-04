@@ -37,17 +37,46 @@ there `/api/state` answers 404, and the page stays in its before-launch state wi
 draws. If your domain points at GitHub Pages, move it to the Vercel project (Vercel, Settings,
 Domains) and turn Pages off.
 
-1. Upload this folder to a new GitHub repository and import it in Vercel (no build settings).
-2. Vercel, Storage: add **Upstash Redis** and connect it to the project. It adds
-   `KV_REST_API_URL` and `KV_REST_API_TOKEN` by itself.
-3. Vercel, Settings, Environment Variables:
+1. Upload this folder to a GitHub repository and import it in Vercel (no build settings).
+2. Vercel, Storage: add **Upstash Redis** (free) and connect it to the project, then redeploy. It
+   adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` by itself. Everything else is set in the panel.
+3. Open **`/admin`** straight away and set its password (12+ characters): until one is set, whoever
+   opens the page first can set it. Then paste the **pot wallet** (its address), the **CA** and your
+   **Helius API key**, and save. Each is checked first: the key has to answer, the CA has to be a token
+   (its decimals and name are read from the chain), the pot has to be a wallet. Anything that looks
+   like a private key or a seed phrase is refused. The Helius key stays on the server; the panel only
+   shows its last four characters.
+4. **The scheduler (needed for 30-minute draws).** The panel shows an address with its own key: at
+   [cron-job.org](https://cron-job.org) (free), make a job that opens it **every minute**. The panel
+   shows when it last ran. (On Vercel Pro you can instead add
+   `"crons": [{ "path": "/api/cron", "schedule": "* * * * *" }]` to `vercel.json` with a
+   `CRON_SECRET`.) Page visits also move draws along, but don't rely on them.
+5. Check `/api/health?beacon=1`: `sameChain` and `signatureMatches` should be true. `/holders` lists
+   the coin's holders as soon as the CA and the key are in.
+
+Forgot the panel's password? Add `ADMIN_KEY` (any 12+ characters) in Vercel, redeploy, and sign in
+with that: it takes over.
+
+**Test a win.** In the panel, paste a wallet that holds the minimum and make a test draw: the home
+page collapses onto it and you can try the payout. The site marks it "Test, set by hand" everywhere
+(home, Draws, Verify), never as a real draw, and it never counts for anyone's hold time. Real draws
+can't be set by hand.
+
+The panel's settings take the place of these Vercel variables, which still work if you'd rather use
+them (the panel's value wins when both are set):
 
 | Name | What it is |
 | --- | --- |
 | `HELIUS_API_KEY` | Your Helius key. Reads holders, the pot balance and payout transactions. |
-| `MINT` | The coin's contract address. Leave it empty until launch: the site shows "CA soon" and no draws run. Once it's set, the home page also shows the live market cap and price from DexScreener (free, no key, refreshed about every 15 seconds). The price is display only: entry and odds count tokens. |
+| `MINT` | The coin's contract address. Empty: the site shows "CA soon" and no draws run. Once it's set, the home page also shows the live market cap and price from DexScreener (display only: entry and odds count tokens). Each CA keeps its own record: switch from a test coin to the real one and the site starts clean (no test draws shown, everyone at 1×). |
 | `POT_WALLET` | The public wallet the pot sits in. The site shows its live balance. |
 | `EXCLUDE_WALLETS` | Wallets that can never win, comma-separated: dev, team, exchanges. |
+| `X_URL` | The X link shown on the site. |
+
+These have defaults and are only set in Vercel:
+
+| Name | What it is |
+| --- | --- |
 | `MIN_HOLD` | Whole tokens needed to enter. Default 200000. |
 | `PRIZE_PERCENT` | Share of the pot paid each draw. Default 100: the whole pot, minus `RESERVE_SOL` kept for transaction fees. |
 | `RESERVE_SOL` | Kept in the pot wallet for fees. Default 0.02. |
@@ -57,26 +86,17 @@ Domains) and turn Pages off.
 | `HOLD_PER_DAY` | Bonus each token earns per day held. Default 1 (+1× a day). |
 | `HOLD_MAX` | The most a token can count for. Default 5 (5×, reached after 4 days at the default rate). |
 | `SELL_RULE` | What a sell does to the hold time of the tokens kept. `half` (default) cuts it in half, `reset` starts it over, `none` leaves it alone (only the sold tokens lose theirs). |
-| `DECIMALS` | Token decimals. Default 6 (pump.fun). |
-| `BRAND`, `TICKER`, `X_URL` | Name, ticker and X link shown on the site. |
-| `ADMIN_KEY` | Any long password (12+ characters) for `/admin`. |
-| `CRON_SECRET` | Any random string. The scheduler sends it so nobody else can trigger draws. |
-
-4. **The scheduler (needed for 30-minute draws).** Vercel's free plan only runs crons once a day, so
-   use a free external one: at [cron-job.org](https://cron-job.org), create a job for
-   `https://YOUR-SITE/api/cron`, **every minute**, with the request header
-   `Authorization: Bearer YOUR_CRON_SECRET`. On Vercel Pro you can instead add
-   `"crons": [{ "path": "/api/cron", "schedule": "* * * * *" }]` to `vercel.json` (Vercel sends
-   `CRON_SECRET` itself). Page visits also move draws along, but don't rely on them.
-5. Redeploy, then open `/api/health?beacon=1`: `sameChain` and `signatureMatches` should be true.
-   After you set `MINT`, `/api/health?holders=1` shows how many wallets could enter right now.
+| `DECIMALS` | Token decimals, if not set from the panel (which reads them from the chain). Default 6. |
+| `BRAND`, `TICKER` | Name and ticker. |
+| `ADMIN_KEY` | Optional: a password for `/admin` that takes over from the one set in the panel. |
+| `CRON_SECRET` | Optional: for Vercel's own cron, which sends it. |
 
 ## Who's in the next draw
 
 `/api/holders` answers with every wallet that would be in the next draw if nothing changed before it
 is sealed: its tokens and the hold time it carries (the same arithmetic as the seal, so the odds on the
 Holders page are the ones the next list will give), plus how many wallets were left out and why. It
-works as soon as `MINT` and `HELIUS_API_KEY` are set, before any draw, so a test coin shows up
+works as soon as the CA and the Helius key are in, before any draw, so a test coin shows up
 straight away.
 
 ## Fees into the pot

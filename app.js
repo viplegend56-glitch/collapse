@@ -73,6 +73,7 @@
   const drawsList = () => (S && S.draws) || [];
   const at = (d) => d.scheduledAt || idAt(d.id);
   const lastDrawn = () => drawsList().find((d) => (d.status === 'drawn' || d.status === 'paid') && d.winners && d.winners.length) || null;
+  const lastReal = () => drawsList().find((d) => !d.test && (d.status === 'drawn' || d.status === 'paid') && d.winners && d.winners.length) || null;   // test draws (winner set by hand) left out
   const perDay = () => cfg().holdPerDay || 1;
   const holdMax = () => cfg().holdMax || 5;
   const capDays = () => (holdMax() - 1) / perDay();
@@ -427,7 +428,7 @@
       txt = 'Measuring. The roll lands 30 seconds after the lock.'; sup = true; plate.setMeasuring(true); plate.release();
     } else if (last && (still || now < showLastUntil || (intro && now >= intro.from && now < intro.until))) {
       plate.setMeasuring(false); plate.collapseTo(last.winners[0].owner, heroInfo(last));
-      txt = (now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse, ' + hhmm(at(last)) + ' UTC: ') + short(last.winners[0].owner); tone = 'gold';
+      txt = (last.test ? 'Test draw, winner set by hand: ' : now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse, ' + hhmm(at(last)) + ' UTC: ') + short(last.winners[0].owner); tone = 'gold';
     } else {
       plate.setMeasuring(false); plate.release();
       txt = newest ? fmt(newest.holders) + ' holders in superposition' : LIVE && LIVE.rows.length ? fmt(LIVE.rows.length) + ' holders in superposition' : 'No measurement yet';
@@ -507,7 +508,7 @@
       shareTxt() + ' to one wallet',
       'randomness from drand, 30 seconds after the lock',
     ];
-    const res = drawsList().filter((d) => d.winners && d.winners.length && d.status !== 'skipped').slice(0, 6)
+    const res = drawsList().filter((d) => !d.test && d.winners && d.winners.length && d.status !== 'skipped').slice(0, 6)
       .map((d) => hhmm(at(d)) + '&ensp;<span class="m">|𝜓⟩ → |</span>' + esc(short(d.winners[0].owner)) + '<span class="m">⟩</span>' + (d.prizeLamports ? '&ensp;<span class="gold">+' + sol(d.prizeLamports) + ' SOL</span>' : ''));
     const items = [];
     for (let i = 0; i < Math.max(rules.length, res.length); i++) { if (rules[i]) items.push(rules[i]); if (res[i]) items.push(res[i]); }
@@ -578,7 +579,7 @@
     }
     async function update() {
       const me = ++run, v = inp.value.trim(), note = byId('oddsNote'), basis = byId('oddsBasis');
-      const L = LIVE && LIVE.rows ? LIVE : null, d = lastDrawn() || drawsList().find((x) => x.tickets);
+      const L = LIVE && LIVE.rows ? LIVE : null, d = lastReal() || drawsList().find((x) => x.tickets && !x.test);
       let tokens = null, m = multOf(days), tickets = null, found = false, msg = '';
       mineD = null; mineM = null;
       if (ADDR.test(v)) {
@@ -819,7 +820,7 @@
   }
 
   // ---- observations: the last collapse with its spectrum, then the log
-  const tag = (d) => (d.status === 'paid' ? '<span class="tag paid">Paid</span>' : d.status === 'drawn' ? '<span class="tag wait">Payout pending</span>'
+  const tag = (d) => (d.test ? '<span class="tag test">Test, set by hand' + (d.status === 'paid' ? ', paid' : '') + '</span>' : d.status === 'paid' ? '<span class="tag paid">Paid</span>' : d.status === 'drawn' ? '<span class="tag wait">Payout pending</span>'
     : d.status === 'committed' ? '<span class="tag live">Measuring</span>' : '<span class="tag off">Skipped</span>');
   // every holder as a band as wide as their tickets; the winner in gold
   function paintStrip(cv, h, owner, hover) {
@@ -867,14 +868,14 @@
     }
     body.dataset.id = d.id;
     const w = d.winners[0], a = at(d);
-    body.innerHTML = '<div class="last-top"><div><div class="lt-when">Collapsed at ' + hhmm(a) + ' UTC, ' + day(a) + '</div><div class="lt-addr">' + esc(w.owner) + '</div></div>'
+    body.innerHTML = '<div class="last-top"><div><div class="lt-when">' + (d.test ? 'Test draw at ' + hhmm(a) + ' UTC, ' + day(a) + '. The winner was set by hand, not drawn.' : 'Collapsed at ' + hhmm(a) + ' UTC, ' + day(a)) + '</div><div class="lt-addr">' + esc(w.owner) + '</div></div>'
       + '<div class="lt-won">' + (d.prizeLamports ? sol(d.prizeLamports) : '—') + '<small>SOL</small></div></div>'
       + '<div class="facts"><div><span>Holders in the list</span><b>' + fmt(d.holders) + '</b></div>'
       + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets).toFixed(2) + '×' : '—') + '</b></div>'
       + '<div><span>drand round</span><b>' + (d.round != null ? fmt(d.round) : '—') + '</b></div>'
       + '<div><span>Status</span><b id="lastSt">' + tag(d) + '</b></div>'
-      + '<a href="/verify#' + esc(d.id) + '">Re-run this draw</a></div>'
-      + '<div class="spec"><div class="spec-h"><span>The ' + hhmm(a) + ' list: every holder, as wide as their tickets. Gold is the winning ticket.</span></div>'
+      + '<a href="/verify#' + esc(d.id) + '">' + (d.test ? 'Its record' : 'Re-run this draw') + '</a></div>'
+      + '<div class="spec"><div class="spec-h"><span>The ' + hhmm(a) + ' list: every holder, as wide as their tickets. Gold is ' + (d.test ? 'the wallet set as the winner.' : 'the winning ticket.') + '</span></div>'
       + '<div class="tape" id="tape"><canvas id="tapeCv" role="img" aria-label="Every holder in the draw as a band as wide as their tickets, the winner in gold"></canvas>'
       + '<div class="needle" id="needle" hidden><span id="needleLbl"></span></div><div class="tip" id="tip" hidden></div></div>'
       + '<div class="axis"><span>Ticket 0</span><span id="tapeTotal"></span></div></div>';
@@ -885,6 +886,7 @@
     tape = { h, owner: w.owner, ticket: BigInt(w.ticket || 0) };
     setText(byId('tapeTotal'), fmt(tok(h.total)) + ' tickets');
     paintTape();
+    if (w.ticket == null) return;   // a test draw has no winning ticket
     const n = byId('needle'), pc = Number((tape.ticket * 1000000n) / h.total) / 1e4;
     n.hidden = false; n.style.setProperty('--x', pc + '%');
     setText(byId('needleLbl'), 'Ticket ' + fmt(tok(tape.ticket)));
@@ -895,7 +897,7 @@
   let howKey = '';
   async function renderHow() {   // the five steps, with the last real draw's numbers
     if (!byId('howCv') || net === 'wait') return;
-    const d = lastDrawn(), key = d ? d.id + d.status : 'none', h0 = how;
+    const d = lastReal(), key = d ? d.id + d.status : 'none', h0 = how;
     if (key === howKey) return;
     howKey = key;
     if (!d) { how.setData(null); how.values(null); return; }
@@ -1106,7 +1108,7 @@
     if (!byId('cSteps')) return;
     const me = ++checkRun, ds = drawsList();
     const id = want || (lastDrawn() || ds[0] || {}).id;
-    byId('cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + '</a>').join('');
+    byId('cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + (d.test ? ' test' : '') + '</a>').join('');
     const ol = byId('cSteps');
     ol.innerHTML = '';
     if (!id) {
@@ -1140,6 +1142,12 @@
       });
     }
 
+    if (d.test) {   // nothing to re-run: the winner was set by hand
+      step(ol, 'Not a real draw').set('no', 'This was a test: the winner was set by hand in the admin panel, not drawn by drand. Test draws never count for hold times.');
+      const ws = d.winners || [], s5 = step(ol, 'Paid');
+      if (ws.length) s5.set(ws.every((w) => w.paid) ? 'ok' : 'wait', ws.map((w) => esc(w.owner) + ': ' + (w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : 'not paid')).join('<br>'));
+      return;
+    }
     const sH = step(ol, 'Hold time carried over');
     if (!h) sH.set('wait', 'Needs the list first.');
     else if (!h.rule) sH.set('ok', 'This list counts tokens only, with no hold bonus.');

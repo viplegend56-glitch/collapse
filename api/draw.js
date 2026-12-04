@@ -8,7 +8,7 @@ module.exports = async function handler(req, res) {
   if (cors(req, res)) return;
   const id = String((req.query && req.query.id) || '');
   if (!/^\d{4}-\d{2}-\d{2}(-\d{4})?$/.test(id)) return send(res, 400, { error: 'bad_id' });
-  const d = deps();
+  const d = await deps();
   if (!d.store) return send(res, 503, { error: 'no_store' });
   if (req.query.snapshot) {
     const text = await d.store.getSnapshot(id).catch(() => null);

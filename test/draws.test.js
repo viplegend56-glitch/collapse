@@ -215,3 +215,45 @@ test('the configured sell rule is sealed into each list and applied to the next'
   assert.equal(config({ SELL_RULE: 'nonsense' }).sellRule, 'half', 'an unknown setting falls back to half');
   assert.equal(config({}).minHold, 200000);
 });
+
+test('a new CA starts a clean record: no test draws shown, no test hold times carried', async () => {
+  const redis = fakeRedis(), TEST = 'Test1111111111111111111111111111111111pump';
+  const s = setup({ env: { MINT: TEST } });
+  s.deps.store = makeStore(redis, TEST);
+  await D.commit(s.deps, T + 4000, '2026-12-04-2000', T);
+  assert.equal((await s.deps.store.index()).length, 1);
+  const real = setup();
+  real.deps.store = makeStore(redis, MINT);   // same database, the real CA
+  assert.deepEqual(await real.deps.store.index(), [], 'the test draw is not listed');
+  assert.equal((await D.previous(real.deps, T + 30 * 60000)).id, null, 'nothing carries over');
+  const d = await D.commit(real.deps, T + 30 * 60000 + 4000, '2026-12-04-2030', T + 30 * 60000);
+  assert.equal(d.prev, null);
+  assert.ok((await real.deps.store.getSnapshot(d.id)).includes('prev -'));
+  assert.equal((await s.deps.store.index()).length, 1, 'the test record is still there, apart');
+});
+
+test('a test draw: winner set by hand, marked as a test, never counted for hold times', async () => {
+  const s = setup();
+  const d1 = await D.commit(s.deps, T + 4000, '2026-12-04-2000', T);
+  await assert.rejects(D.testDraw(s.deps, T + 30000, s.people[0]), /this minute/, 'not while a real draw is being sealed');
+  await assert.rejects(D.testDraw(s.deps, T + 5 * 60000, DEV), /isn’t in the draw/, 'an excluded wallet can’t be set as the winner');
+  const t = await D.testDraw(s.deps, T + 5 * 60000, s.people[2], '0.001');
+  assert.equal(t.id, '2026-12-04-2005');
+  assert.equal(t.test, true);
+  assert.equal(t.status, 'drawn');
+  assert.equal(t.winners[0].owner, s.people[2]);
+  assert.equal(t.prizeLamports, 1000000);
+  assert.equal(t.round, null);
+  assert.equal(t.prev, d1.id);
+  assert.deepEqual(await s.deps.store.index(), ['2026-12-04-2005', '2026-12-04-2000'], 'listed with the draws');
+  // the next real draw carries hold time from the last real one, as if the test never happened
+  const p = await D.previous(s.deps, T + 30 * 60000);
+  assert.equal(p.id, d1.id);
+  assert.equal(p.steps, 1);
+  const d2 = await D.commit(s.deps, T + 30 * 60000 + 4000, '2026-12-04-2030', T + 30 * 60000);
+  assert.equal(d2.prev, d1.id);
+  // a recorded payout works the same way on a test draw
+  s.deps.sol.transfers = async () => ({ ok: true, slot: 9, delta: { [s.people[2]]: 1000000, [POT]: -1005000 } });
+  const paid = await D.recordPayout(s.deps, t.id, 0, b58(crypto.randomBytes(64)), T + 6 * 60000);
+  assert.equal(paid.status, 'paid');
+});

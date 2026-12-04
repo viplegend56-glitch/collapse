@@ -37,8 +37,10 @@ if (FAKE) {
   };
   const sol = F.fakeSolana(holders, { pot: 4.83e9 });
   const price = async () => ({ usd: 0.00001234, marketCap: 12340, change24h: 8.4, url: null, source: 'DexScreener' });   // made up
-  const fake = { cfg: config(env), store: makeStore(F.fakeRedis()), sol, beacon, price };
+  const redis = F.fakeRedis();
+  const fake = { cfg: config(env), store: makeStore(redis), sol, beacon, price, cmd: redis, saved: {} };
   require('../lib/deps').deps = () => fake;
+  require('../lib/store').upstash = () => redis;   // so the admin panel has its database too
   console.log('FAKE mode: made-up holders and a stand-in drand. Nothing here is real data.');
   if (FAKE !== 'prelaunch') (async () => {
     const step = 30 * 60000, last = dueDraw(Date.now(), 30).at;

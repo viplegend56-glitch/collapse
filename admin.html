@@ -2,80 +2,326 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Dev · Collapse</title>
+<title>Admin | Collapse</title>
+<meta name="theme-color" content="#0B0916">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css?v=8">
 <style>
-:root{--bg:#0A0A12;--ink:#ECEAF6;--muted:#8E8AA8;--line:rgba(236,234,246,.1);--violet:#9D8CFF;--amber:#FFB65C;--good:#7FE3B0;--bad:#FF7A85}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
-main{width:min(1000px,100% - 32px);margin:40px auto}
-h1{font-size:28px;letter-spacing:-.02em;margin:0 0 6px}
-p{color:var(--muted);margin:0 0 20px}
-input,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#14141F;color:var(--ink);padding:9px 12px}
-button{cursor:pointer;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
-button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
-.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:22px}
-.card{border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:14px}
-.card h3{margin:0 0 6px;font-size:17px}
-.mono{font-family:'JetBrains Mono','DejaVu Sans Mono',monospace;font-size:13px;word-break:break-all}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.row input{flex:1;min-width:160px}
-#msg{min-height:22px;color:var(--amber)}
-.ok{color:var(--good)}.bad{color:var(--bad)}
-pre{white-space:pre-wrap;color:var(--muted);font-size:13px}
+.adm{position:relative;isolation:isolate;padding:132px 0 140px}
+.adm::before{content:"";position:absolute;inset:0 0 auto;height:520px;z-index:-1;pointer-events:none;background:radial-gradient(55% 100% at 50% 0%,rgba(142,108,255,.14),rgba(142,108,255,0) 72%)}
+.adm .wrap{max-width:860px}
+.adm-tag{font:italic 400 19px var(--serif);color:var(--haze)}
+.adm h1{font:400 clamp(46px,6vw,76px)/.95 var(--serif);letter-spacing:-.02em;margin:0}
+.adm h1 em{display:block;font-style:italic;font-size:.44em;line-height:1.25;color:var(--haze);margin-top:.5em;letter-spacing:0}
+.box{margin-top:44px;padding:34px 34px 32px;border:1px solid var(--line2);border-radius:2px;background:linear-gradient(180deg,rgba(28,22,56,.55),rgba(15,12,29,.55))}
+.box h2{font:400 30px/1.1 var(--serif);margin:0}
+.box > p{margin:12px 0 0;font-size:15.5px;line-height:1.6;color:var(--haze);max-width:62ch}
+.box > p b{color:var(--silver);font-weight:400}
+.fld{margin-top:28px}
+.fld .fl{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.fld .fl b{font-weight:400;color:var(--silver);font-size:15px}
+.fld .note{display:block;margin-top:9px;font-size:13.5px;line-height:1.5;color:var(--haze);min-height:1.5em}
+.ok,.msg.ok{color:#8FE3B5}
+.bad,.msg.bad{color:#FF8E97}
+.adm .field.mono{font:15px var(--mono)}
+textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;line-height:1.55;font:14px var(--mono)}
+.more{margin-top:28px;border-top:1px solid var(--line)}
+.more summary{cursor:pointer;padding:18px 0 0;font-size:14.5px;color:var(--haze);list-style:none}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:"+";font-family:var(--math);color:var(--laser2);margin-right:10px}
+.more[open] summary::before{content:"−"}
+.acts{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-top:30px}
+.msg{font-size:14.5px;line-height:1.5;color:var(--haze)}
+.checks{list-style:none;margin:20px 0 0;padding:0;border-top:1px solid var(--line)}
+.checks li{display:grid;grid-template-columns:26px 150px minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:15px 0;border-bottom:1px solid var(--line)}
+.checks .s{font:400 17px/1 var(--math);color:var(--dim)}
+.checks .s.ok{color:#8FE3B5}
+.checks .s.wait{color:var(--gold)}
+.checks .k{font-size:14px;color:var(--haze)}
+.checks .v{font-size:15px;line-height:1.5;color:var(--silver);overflow-wrap:anywhere}
+.checks .v small{display:block;font-size:13px;color:var(--haze);margin-top:4px}
+.url{display:flex;gap:10px;margin-top:10px}
+.url .field{height:46px;font:13px var(--mono);min-width:0;flex:1}
+.url .btn{height:46px}
+.links{display:flex;gap:22px;margin-top:20px;font-size:14.5px}
+.links a{color:var(--silver);text-decoration-color:var(--laser2);text-underline-offset:5px}
+.dr{padding:20px 0;border-bottom:1px solid var(--line)}
+.dr:first-of-type{border-top:1px solid var(--line);margin-top:20px}
+.dr-h{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.dr-h b{font:400 23px var(--serif)}
+.dr-h span{font-size:13.5px;color:var(--haze)}
+.dr .w{font:13.5px/1.5 var(--mono);color:var(--silver);margin-top:10px;overflow-wrap:anywhere}
+.dr .row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.dr .row .field{height:46px;flex:1;min-width:220px;font:13.5px var(--mono)}
+.dr .row .btn{height:46px}
+.gate .field{max-width:420px}
+.tw{margin-top:34px;padding-top:26px;border-top:1px solid var(--line)}
+.tw h3{font:400 23px var(--serif);margin:0}
+.tw p{margin:10px 0 0;font-size:14.5px;line-height:1.6;color:var(--haze);max-width:64ch}
+.tw .row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.tw .row .field{height:46px;font:13.5px var(--mono)}
+.tw .row .field:first-child{flex:3;min-width:240px}
+.tw .row .field.sm{flex:1;min-width:150px}
+.tw .row .btn{height:46px}
+.dr .test{color:#FF9DB0}
+.gate .fld + .fld{margin-top:16px}
+@media (max-width:640px){.box{padding:26px 20px 24px}.checks li{grid-template-columns:24px minmax(0,1fr)}.checks .v{grid-column:2}.url{flex-direction:column}}
 </style>
 </head>
 <body>
-<main>
-  <h1>Dev page</h1>
-  <p>Your key stays in this tab only. Nothing here moves money: you pay winners from the pot wallet yourself, then paste the transaction so the site can check it and show it.</p>
-  <div class="bar">
-    <input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="off" style="min-width:260px">
-    <button id="load">Load</button>
-    <button class="ghost" id="adv">Run due steps</button>
-    <button class="ghost" id="now">Extra draw now</button>
-  </div>
-  <div id="msg"></div>
-  <pre id="cfg"></pre>
-  <div id="draws"></div>
-</main>
+<header class="top"><div class="wrap"><a class="brand" href="/"><b>Collapse</b></a><span class="adm-tag">admin</span></div></header>
+<main class="adm" id="main"><div class="wrap">
+
+  <section id="gate" class="gate" hidden>
+    <h1>Admin.<em id="gTitle">Sign in.</em></h1>
+    <form class="box" id="gForm" autocomplete="off">
+      <p id="gText"></p>
+      <div class="fld" id="gPwBox"><label class="fl" for="gPw"><b>Password</b></label><input class="field" id="gPw" type="password" autocomplete="current-password"></div>
+      <div class="fld" id="gPw2Box" hidden><label class="fl" for="gPw2"><b>Once more</b></label><input class="field" id="gPw2" type="password" autocomplete="new-password"></div>
+      <div class="acts"><button class="btn" type="submit" id="gBtn">Sign in</button><span class="msg" id="gMsg" aria-live="polite"></span></div>
+    </form>
+  </section>
+
+  <section id="panel" hidden>
+    <h1>Admin.<em>Paste three things and the draws run.</em></h1>
+
+    <form class="box" id="sForm" autocomplete="off">
+      <h2>Coin and wallet</h2>
+      <p>Each one is checked when you save. They stay on the server: the Helius key is never shown again, not even here.</p>
+      <div class="fld">
+        <label class="fl" for="fPot"><b>Pot wallet</b><span>the wallet that holds the funds</span></label>
+        <input class="field mono" id="fPot" spellcheck="false" placeholder="Its address, never its private key">
+        <span class="note" id="nPot"></span>
+      </div>
+      <div class="fld">
+        <label class="fl" for="fMint"><b>Contract address (CA)</b><span>a test coin is fine; change it at launch</span></label>
+        <input class="field mono" id="fMint" spellcheck="false" placeholder="The coin’s mint address">
+        <span class="note" id="nMint"></span>
+      </div>
+      <div class="fld">
+        <label class="fl" for="fHelius"><b>Helius API key</b><span>free at helius.dev</span></label>
+        <input class="field mono" id="fHelius" type="password" spellcheck="false" autocomplete="off" placeholder="Paste your key">
+        <span class="note" id="nHelius"></span>
+      </div>
+      <details class="more">
+        <summary>More, optional</summary>
+        <div class="fld">
+          <label class="fl" for="fExclude"><b>Wallets that can’t win</b><span>your own, the team’s; one per line</span></label>
+          <textarea class="field" id="fExclude" spellcheck="false"></textarea>
+          <span class="note">The pot wallet, pools and the bonding curve never win anyway.</span>
+        </div>
+        <div class="fld">
+          <label class="fl" for="fX"><b>X link</b></label>
+          <input class="field mono" id="fX" spellcheck="false" placeholder="https://x.com/yourname">
+        </div>
+      </details>
+      <div class="acts"><button class="btn" type="submit" id="sBtn">Save</button><span class="msg" id="sMsg" aria-live="polite"></span></div>
+    </form>
+
+    <div class="box">
+      <h2>Status</h2>
+      <ul class="checks" id="checks"></ul>
+      <div class="links"><a href="/" target="_blank" rel="noopener">The site</a><a href="/holders" target="_blank" rel="noopener">Holders, live</a></div>
+    </div>
+
+    <div class="box">
+      <h2>Draws and payouts</h2>
+      <p>Nothing here moves money. Pay each winner from the pot wallet yourself, then paste the transaction: the site checks it on chain and shows it as paid.</p>
+      <div class="acts"><button class="btn ghost" type="button" id="dAdv">Run due steps now</button><button class="btn ghost" type="button" id="dNow">Extra draw now</button><span class="msg" id="dMsg" aria-live="polite"></span></div>
+      <div id="draws"></div>
+      <div class="tw">
+        <h3>Test a win</h3>
+        <p>Set the winner yourself to try the whole flow: the collapse on the home page, the winner, the payout. On the site it is marked “Test, set by hand”, never shown as a real draw, and it doesn’t touch anyone’s hold time. The wallet needs the minimum of the coin, like any winner.</p>
+        <div class="row"><input class="field" id="tWin" spellcheck="false" placeholder="Winner’s wallet address"><input class="field sm" id="tSol" inputmode="decimal" placeholder="Prize in SOL, e.g. 0.001"><button class="btn" type="button" id="tBtn">Make a test draw</button></div>
+        <p class="msg" id="tMsg" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
+</div></main>
 <script>
-(function () {
-  var $ = function (s) { return document.querySelector(s); };
-  var key = sessionStorage.getItem('collapse_admin') || '';
-  $('#key').value = key;
-  function call(body) {
-    key = $('#key').value.trim(); sessionStorage.setItem('collapse_admin', key);
-    return fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); });
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const hhmm = (ms) => { const d = new Date(ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+  const ago = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 90 ? s + ' s ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
+  const solTxt = (l) => +(Number(l) / 1e9).toFixed(4) + ' SOL';
+  const say = (el, t, cls) => { el.className = 'msg' + (cls ? ' ' + cls : ''); el.textContent = t; };
+  let pw = sessionStorage.getItem('collapse_admin') || '', S = null, edited = false, timer = null;
+
+  async function api(body) {
+    const r = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pw }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong (' + r.status + ').'), { status: r.status });
+    return j;
   }
-  function say(t, cls) { $('#msg').className = cls || ''; $('#msg').textContent = t; }
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  function render(j) {
-    var c = j.cfg;
-    $('#cfg').textContent = 'coin ' + (c.mint || 'NOT SET') + '\npot  ' + (c.pot || 'NOT SET') + '\nhelius ' + (j.helius ? 'set' : 'NOT SET') + ' · a draw every ' + c.drawEveryMin + ' min · min ' + c.minHold + ' · ' + c.prizePercent + '% of the pot · ' + c.winners + ' winner(s) · ' + c.exclude.length + ' excluded';
-    $('#draws').innerHTML = j.draws.map(function (d) {
-      var w = (d.winners || []).map(function (x, i) {
-        return '<div class="row"><span class="mono" style="flex:2">#' + (i + 1) + ' ' + esc(x.owner) + (x.paid ? ' <span class="ok">paid ' + (x.paid.lamports / 1e9).toFixed(4) + ' SOL</span>' : '') + '</span>' +
-          (x.paid ? '' : '<input placeholder="payout transaction signature" data-sig="' + i + '"><button data-pay="' + esc(d.id) + '" data-i="' + i + '">Record payout</button>') + '</div>';
-      }).join('');
-      var extra = d.status === 'drawn' ? '<div class="row"><input placeholder="prize per winner in SOL (can only go up)" data-prize-in="' + esc(d.id) + '"><button class="ghost" data-prize="' + esc(d.id) + '">Set prize</button></div>' : '';
-      var skip = d.status === 'committed' ? '<div class="row"><input placeholder="reason, shown on the site" data-skip-in="' + esc(d.id) + '"><button class="ghost" data-skip="' + esc(d.id) + '">Skip this draw</button></div>' : '';
-      return '<div class="card"><h3>' + esc(d.id) + ' · ' + esc(d.status) + '</h3><div class="mono">holders ' + d.holders + ' · after round ' + esc(d.afterRound) + ' · round ' + esc(d.round) + ' · prize ' + (d.prizeLamports ? (d.prizeLamports / 1e9).toFixed(4) + ' SOL' : '—') + (d.reason ? ' · ' + esc(d.reason) : '') + '</div>' + w + extra + skip + '</div>';
-    }).join('') || '<p>No draws yet.</p>';
+
+  // ---- signing in, or setting the password on the first visit
+  let mode = 'signin';
+  function gate(m, note) {
+    mode = m;
+    $('#panel').hidden = true; $('#gate').hidden = false;
+    const t = {
+      down: ['The panel can’t reach the server.', 'This page needs the site running on Vercel. If it is, reload in a moment.'],
+      nostore: ['One step first.', 'Connect a database: in Vercel, open this project, then <b>Storage</b>, add <b>Upstash Redis</b> (the free plan) and connect it. Redeploy, then reload this page. The panel keeps its settings there.'],
+      setup: ['Set a password.', 'This panel has no password yet. Choose one now, 12 characters or more: until one is set, whoever opens this page first can set it.'],
+      signin: ['Sign in.', 'Forgot the password? Add <b>ADMIN_KEY</b> in Vercel (any 12+ characters), redeploy, and sign in with that.'],
+    }[m];
+    $('#gTitle').textContent = t[0];
+    $('#gText').innerHTML = t[1];
+    const form = m === 'setup' || m === 'signin';
+    $('#gPwBox').hidden = !form; $('#gPw2Box').hidden = m !== 'setup';
+    $('#gBtn').hidden = !form; $('#gBtn').textContent = m === 'setup' ? 'Set password' : 'Sign in';
+    $('#gPw').autocomplete = m === 'setup' ? 'new-password' : 'current-password';
+    say($('#gMsg'), note || '', note ? 'bad' : '');
+    if (form) $('#gPw').focus();
   }
-  function load() { say('Loading…'); return call({ action: 'status' }).then(function (j) { render(j); say(''); }).catch(function (e) { say(e.message, 'bad'); }); }
-  $('#load').onclick = load;
-  $('#adv').onclick = function () { say('Running…'); call({ action: 'advance' }).then(function (j) { say('Done. New snapshot: ' + (j.committed ? j.committed.id : 'none') + '. Drawn: ' + (j.drawn.join(', ') || 'none') + '.', 'ok'); load(); }).catch(function (e) { say(e.message, 'bad'); }); };
-  $('#now').onclick = function () { if (!confirm('Take a snapshot now as an extra draw? It is published and cannot be undone.')) return; say('Taking the snapshot…'); call({ action: 'draw' }).then(function (j) { say('Sealed ' + j.draw.id + '.', 'ok'); load(); }).catch(function (e) { say(e.message, 'bad'); }); };
-  document.addEventListener('click', function (e) {
-    var t = e.target;
-    if (t.dataset.pay) { var sig = t.parentNode.querySelector('[data-sig]').value.trim(); say('Checking the transaction on chain…'); call({ action: 'payout', id: t.dataset.pay, index: Number(t.dataset.i), sig: sig }).then(function () { say('Payout recorded.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
-    if (t.dataset.prize) { var v = document.querySelector('[data-prize-in="' + t.dataset.prize + '"]').value; call({ action: 'prize', id: t.dataset.prize, sol: v }).then(function () { say('Prize set.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
-    if (t.dataset.skip) { var r = document.querySelector('[data-skip-in="' + t.dataset.skip + '"]').value; if (!confirm('Skip ' + t.dataset.skip + '?')) return; call({ action: 'skip', id: t.dataset.skip, reason: r }).then(function () { say('Skipped.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
+  $('#gForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p = $('#gPw').value;
+    if (mode === 'setup') {
+      if (p.length < 12) return say($('#gMsg'), 'Use at least 12 characters.', 'bad');
+      if (p !== $('#gPw2').value) return say($('#gMsg'), 'The two don’t match.', 'bad');
+      say($('#gMsg'), 'Setting it…');
+      try { pw = ''; await api({ action: 'setup', password: p }); } catch (er) { return say($('#gMsg'), er.message, 'bad'); }
+    }
+    pw = p;
+    say($('#gMsg'), 'Signing in…');
+    try { show(await api({ action: 'status' })); sessionStorage.setItem('collapse_admin', pw); }
+    catch (er) { pw = ''; say($('#gMsg'), er.message, 'bad'); }
   });
-  if (key) load();
+
+  // ---- the panel
+  function show(j) {
+    S = j;
+    $('#gate').hidden = true; $('#panel').hidden = false;
+    if (!edited) fillForm();
+    notes();
+    checks();
+    draws();
+    clearInterval(timer);
+    timer = setInterval(refresh, 20000);
+  }
+  async function refresh() {
+    try { const j = await api({ action: 'status' }); S = j; notes(); checks(); draws(); }
+    catch (er) { if (er.status === 401) { clearInterval(timer); pw = ''; sessionStorage.removeItem('collapse_admin'); gate('signin', 'Signed out: the password changed.'); } }
+  }
+  function fillForm() {
+    const s = S.settings;
+    $('#fPot').value = s.pot; $('#fMint').value = s.mint; $('#fHelius').value = '';
+    $('#fExclude').value = s.exclude; $('#fX').value = s.xUrl;
+  }
+  function notes() {
+    const s = S.settings, c = S.checks;
+    const h = $('#nHelius');
+    h.className = 'note' + (s.helius.set ? ' ok' : '');
+    h.textContent = s.helius.set ? 'Saved' + (s.helius.from === 'vercel' ? ' in Vercel' : '') + ', ends in ' + s.helius.ends + (c.helius ? '. Paste a new one only to replace it.' : '.') : 'It stays on the server. Add it first: the site uses it to check the CA and read the holders.';
+    $('#fHelius').placeholder = s.helius.set ? 'Saved, ends in ' + s.helius.ends : 'Paste your key';
+    const m = $('#nMint');
+    m.className = 'note' + (s.mint ? ' ok' : '');
+    m.textContent = s.mint ? (s.token && s.token.name ? s.token.name + (s.token.symbol ? ' ($' + s.token.symbol + ')' : '') + ', ' : '') + s.token.decimals + ' decimals' : 'Not set: the site shows “CA soon” and no draws run.';
+    const p = $('#nPot');
+    p.className = 'note' + (s.pot && c.potLamports != null ? ' ok' : '');
+    p.textContent = s.pot ? (c.potLamports != null ? 'Holds ' + solTxt(c.potLamports) + ' right now. The site shows it as the pot.' : 'Saved. Its balance shows once the Helius key works.') : 'Not set: the site shows the prize as “the whole pot” until it is.';
+  }
+  function row(ok, k, v, state) { return '<li><span class="s ' + (state || (ok ? 'ok' : 'no')) + '" aria-hidden="true">' + (ok ? '✓' : state === 'wait' ? '…' : '○') + '</span><span class="k">' + k + '</span><span class="v">' + v + '</span></li>'; }
+  function checks() {
+    const s = S.settings, c = S.checks, g = S.cfg;
+    const cronOk = c.cronAt && Date.now() - c.cronAt < 5 * 60000;
+    const cron = cronOk ? 'Running, last call ' + ago(c.cronAt) + '.'
+      : (c.cronAt ? 'Last call ' + ago(c.cronAt) + ', so it has stopped.' : 'Not running yet.')
+        + '<small>At <a href="https://cron-job.org" target="_blank" rel="noopener">cron-job.org</a> (free), make a job that opens this address every minute. Without it, draws only happen while someone has the site open.</small>'
+        + (c.cronUrl ? '<div class="url"><input class="field" id="cronUrl" readonly value="' + esc(c.cronUrl) + '"><button class="btn ghost" type="button" id="cronCopy">Copy</button></div>' : '');
+    const ready = c.helius && s.mint && s.pot;
+    $('#checks').innerHTML = row(true, 'Database', 'Connected.')
+      + row(c.helius, 'Helius', c.helius ? 'Working.' : 'Not set yet.')
+      + row(!!s.mint, 'Coin', s.mint ? esc(s.token && s.token.name ? s.token.name : s.mint) + (s.token && s.token.symbol ? ' ($' + esc(s.token.symbol) + ')' : '') : 'Not set yet.')
+      + row(!!s.pot, 'Pot wallet', s.pot ? (c.potLamports != null ? solTxt(c.potLamports) : 'Saved.') : 'Not set yet.')
+      + row(cronOk, 'Scheduler', cron, c.cronAt && !cronOk ? 'wait' : '')
+      + row(!!ready, 'Draws', ready ? 'Next one at ' + hhmm(S.nextDrawAt) + ' UTC, then every ' + g.drawEveryMin + ' minutes. Wallets need ' + Number(g.minHold).toLocaleString('en-US') + '+ tokens.' : 'They start once Helius, the CA and the pot wallet are in.');
+    const cp = $('#cronCopy');
+    if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText($('#cronUrl').value); cp.textContent = 'Copied'; } catch (_) { $('#cronUrl').select(); cp.textContent = 'Select it'; } setTimeout(() => { cp.textContent = 'Copy'; }, 1500); };
+  }
+  function draws() {
+    const ds = S.draws || [];
+    const st = (d) => (d.test ? '<span class="test">Test, set by hand</span>, ' : '') + (d.status === 'paid' ? 'Paid' : d.status === 'drawn' ? 'Waiting for your payout' : d.status === 'committed' ? 'Waiting for drand' : 'Skipped');
+    const html = ds.map((d) => {
+      const id = esc(d.id), w = (d.winners || []).map((x, i) => '<div class="w">Winner' + (d.winners.length > 1 ? ' ' + (i + 1) : '') + ': ' + esc(x.owner) + (x.paid ? ' <span class="ok">paid ' + solTxt(x.paid.lamports) + '</span>' : '') + '</div>'
+        + (x.paid ? '' : '<div class="row"><input class="field" placeholder="The payout’s transaction signature" data-sig="' + id + ':' + i + '"><button class="btn" type="button" data-pay="' + id + '" data-i="' + i + '">Record payout</button></div>')).join('');
+      const prize = d.status === 'drawn' ? '<div class="row"><input class="field" placeholder="Prize per winner, in SOL (it can only go up)" data-prize-in="' + id + '"><button class="btn ghost" type="button" data-prize="' + id + '">Set prize</button></div>' : '';
+      const skip = d.status === 'committed' ? '<div class="row"><input class="field" placeholder="Why, shown on the site" data-skip-in="' + id + '"><button class="btn ghost" type="button" data-skip="' + id + '">Skip this draw</button></div>' : '';
+      return '<div class="dr"><div class="dr-h"><b>' + hhmm(d.scheduledAt || d.committedAt) + ' UTC</b><span>' + id + ', ' + d.holders + ' holders, ' + st(d) + (d.prizeLamports ? ', prize ' + solTxt(d.prizeLamports) : '') + (d.reason && !d.test ? ', ' + esc(d.reason) : '') + '</span></div>' + w + prize + skip + '</div>';
+    }).join('');
+    const box = $('#draws'), focused = document.activeElement && box.contains(document.activeElement);
+    if (!focused) box.innerHTML = html || '<p class="msg" style="margin-top:20px">No draws yet.</p>';
+  }
+
+  // ---- saving
+  ['#fPot', '#fMint', '#fHelius', '#fExclude', '#fX'].forEach((s) => $(s).addEventListener('input', () => { edited = true; }));
+  $('#sForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const was = S && S.settings.mint, mint = $('#fMint').value.trim();
+    if (was && mint !== was && !confirm(mint ? 'Change the CA? The site starts a fresh record for the new coin; the old draws stay saved but aren’t shown.' : 'Remove the CA? Draws stop until you add one.')) return;
+    say($('#sMsg'), 'Checking and saving…');
+    $('#sBtn').disabled = true;
+    try {
+      const j = await api({ action: 'settings', pot: $('#fPot').value, mint, helius: $('#fHelius').value, exclude: $('#fExclude').value, xUrl: $('#fX').value });
+      edited = false;
+      show(j);
+      say($('#sMsg'), 'Saved' + (j.notes && j.notes.length ? ': ' + j.notes.join(', ') : '') + '. The site picks it up within a minute.', 'ok');
+    } catch (er) {
+      say($('#sMsg'), er.message, 'bad');
+      if (er.status === 401) gate('signin', er.message);
+    } finally { $('#sBtn').disabled = false; }
+  });
+
+  // ---- a test draw: the winner set by hand, marked as a test on the site
+  $('#tBtn').onclick = async () => {
+    const m = $('#tMsg'), w = $('#tWin').value.trim();
+    if (!w) return say(m, 'Paste the winner’s wallet address.', 'bad');
+    if (!confirm('Make a test draw with ' + w.slice(0, 4) + '…' + w.slice(-4) + ' as the winner? It shows on the site, marked as a test.')) return;
+    say(m, 'Reading the holders…');
+    try { const j = await api({ action: 'test', winner: w, sol: $('#tSol').value }); say(m, 'Test draw ' + j.draw.id + ' made. Open the site to see it collapse onto that wallet.', 'ok'); $('#tWin').value = ''; refresh(); }
+    catch (er) { say(m, er.message, 'bad'); }
+  };
+
+  // ---- draws and payouts
+  $('#dAdv').onclick = async () => { say($('#dMsg'), 'Running…'); try { const j = await api({ action: 'advance' }); say($('#dMsg'), 'Done. New snapshot: ' + (j.committed ? j.committed.id : 'none') + '. Drawn: ' + (j.drawn.join(', ') || 'none') + '.', 'ok'); refresh(); } catch (er) { say($('#dMsg'), er.message, 'bad'); } };
+  $('#dNow').onclick = async () => { if (!confirm('Take a snapshot now as an extra draw? It is published at once and can’t be undone.')) return; say($('#dMsg'), 'Taking the snapshot…'); try { const j = await api({ action: 'draw' }); say($('#dMsg'), 'Sealed ' + j.draw.id + '.', 'ok'); refresh(); } catch (er) { say($('#dMsg'), er.message, 'bad'); } };
+  document.addEventListener('click', async (e) => {
+    const t = e.target, m = $('#dMsg');
+    try {
+      if (t.dataset.pay) {
+        const sig = document.querySelector('[data-sig="' + t.dataset.pay + ':' + t.dataset.i + '"]').value.trim();
+        say(m, 'Checking the transaction on chain…');
+        await api({ action: 'payout', id: t.dataset.pay, index: Number(t.dataset.i), sig });
+        say(m, 'Payout recorded.', 'ok'); refresh();
+      } else if (t.dataset.prize) {
+        await api({ action: 'prize', id: t.dataset.prize, sol: document.querySelector('[data-prize-in="' + t.dataset.prize + '"]').value });
+        say(m, 'Prize set.', 'ok'); refresh();
+      } else if (t.dataset.skip) {
+        if (!confirm('Skip the ' + t.dataset.skip + ' draw?')) return;
+        await api({ action: 'skip', id: t.dataset.skip, reason: document.querySelector('[data-skip-in="' + t.dataset.skip + '"]').value });
+        say(m, 'Skipped.', 'ok'); refresh();
+      }
+    } catch (er) { say(m, er.message, 'bad'); }
+  });
+
+  (async () => {
+    const r = await fetch('/api/admin', { cache: 'no-store' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) return gate('down');
+    if (!r.store) return gate('nostore');
+    if (r.admin === 'none') return gate('setup');
+    if (pw) {
+      try { return show(await api({ action: 'status' })); }
+      catch (er) { pw = ''; sessionStorage.removeItem('collapse_admin'); if (er.status !== 401) return gate('signin', er.message); }
+    }
+    gate('signin');
+  })();
 })();
 </script>
 </body>

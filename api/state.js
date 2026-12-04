@@ -13,7 +13,7 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r
 // What the list of draws needs, without the long fields.
 function summary(d) {
   return {
-    id: d.id, status: d.status, reason: d.reason || null, scheduledAt: d.scheduledAt || null, committedAt: d.committedAt,
+    id: d.id, test: !!d.test, status: d.status, reason: d.reason || null, scheduledAt: d.scheduledAt || null, committedAt: d.committedAt,
     holders: d.holders, tickets: d.tickets || null, snapshotHash: d.snapshotHash, afterRound: d.afterRound,
     round: d.round == null ? null : d.round, drawnAt: d.drawnAt || null, prizeLamports: d.prizeLamports == null ? null : d.prizeLamports,
     winners: (d.winners || []).map((w) => ({ owner: w.owner, amount: w.amount, tickets: w.tickets || null, ticket: w.ticket, of: w.of, paid: w.paid ? { sig: w.paid.sig, lamports: w.paid.lamports } : null })),
@@ -22,7 +22,7 @@ function summary(d) {
 
 module.exports = async function handler(req, res) {
   if (cors(req, res)) return;
-  const d = deps(), now = Date.now(), c = d.cfg;
+  const d = await deps(), now = Date.now(), c = d.cfg;
   if (d.store) await within(advance(d, now).catch((e) => console.error('advance', e && e.message)), 12000);
   let draws = [];
   if (d.store) {

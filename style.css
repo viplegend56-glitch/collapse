@@ -499,8 +499,9 @@ details summary{cursor:pointer}
 .h-more{margin:26px 0 0}
 .h-out{margin:30px 0 0;font-size:13.5px;line-height:1.55;color:var(--haze);max-width:72ch}
 
-/* draws: winners written as the state each draw collapsed to */
+/* draws: winners written as the state each draw collapsed to; a test draw says it was set by hand */
 .tbl .kt.won .m{color:var(--gold)}
+.tag.test{color:#FF9DB0}
 
 /* moving between pages: the old one decoheres, the new one comes into focus */
 .top{view-transition-name:site-top}

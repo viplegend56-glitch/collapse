@@ -8,7 +8,7 @@ const { eligible } = require('../lib/draws');
 
 module.exports = async function handler(req, res) {
   if (cors(req, res)) return;
-  const d = deps(), c = d.cfg, q = req.query || {};
+  const d = await deps(), c = d.cfg, q = req.query || {};
   const body = { ok: true, store: !!d.store, helius: !!d.sol, mint: c.mint || null, pot: c.pot || null,
     cron: !!process.env.CRON_SECRET, admin: !!process.env.ADMIN_KEY, drawEveryMin: c.drawEveryMin, minHold: c.minHold,
     prizePercent: c.prizePercent, winners: c.winners, excluded: c.exclude.length };
