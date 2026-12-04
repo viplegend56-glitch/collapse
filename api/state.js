@@ -37,6 +37,7 @@ module.exports = async function handler(req, res) {
     brand: c.brand, ticker: c.ticker, mint: c.mint || null, pot: c.pot || null, potLamports,
     nextDrawAt: nextDrawAt(now, c.drawEveryMin), drawEveryMin: c.drawEveryMin, minHold: c.minHold, decimals: c.decimals,
     prizePercent: c.prizePercent, winners: c.winners, xUrl: c.xUrl || null, beacon: 'drand quicknet',
+    ticker: d.saved && d.saved.MINT === c.mint && d.saved.TOKEN && d.saved.TOKEN.symbol ? d.saved.TOKEN.symbol : null,   // read from the chain when the CA was saved
     holdPerDay: c.holdPerDay, holdMax: c.holdMax, sellRule: c.sellRule, oddsScale: c.oddsScale, snapshotDays: c.snapshotDays, price,
     live: { store: !!d.store, helius: !!d.sol, mint: !!c.mint, pot: !!c.pot }, draws, now,
   }, 'public, s-maxage=10, stale-while-revalidate=30');
