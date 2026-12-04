@@ -1,8 +1,9 @@
-/* Collapse: the page. Reads /api/state and draws the experiment: the holders as an interference
-   pattern on a detector plate that collapses onto each winner, the odds with a hold-time curve,
-   a measurement step by step, the record of draws, and a view that re-runs any draw in the
-   browser (the list's hash, the hold times, the drand round and its signature, the pick, the
-   payout). When the API isn't there the page says so and shows no numbers it doesn't have. */
+/* Collapse: one script for every page. Reads /api/state and runs whatever the page has: the
+   detector plate that collapses onto each winner (home), the odds and hold-time curve (/odds), a
+   measurement step by step (/how), the record of draws (/draws), and the re-run of any draw in
+   the browser: the list's hash, the hold times, the drand round and its signature, the pick and
+   the payout (/verify). When the API isn't there the page says so and shows no numbers it
+   doesn't have. */
 (() => {
   'use strict';
   const Pick = window.Pick;
@@ -24,6 +25,7 @@
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  const byId = (id) => document.getElementById(id);
   const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
   const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const C = { silver: '#EEEAF7', haze: '#A39DBD', dim: '#827C9A', laser: '#8E6CFF', laser2: '#BCA9FF', gold: '#F3C56E' };
@@ -86,7 +88,7 @@
   // ---- the detector plate. Each dot is one random ticket from the current list, so dots pile up
   // where the odds are. Holders are laid out as interference fringes: the biggest in the bright
   // central band, the rest spread outwards. A draw collapses the plate to the winner's line.
-  const plate = (() => {
+  const plate = !$('#plate') ? { setData() {}, collapseTo() {}, release() {}, kick() {}, relayout() {}, setMeasuring() {}, id: null } : (() => {
     const hero = $('#top'), cv = $('#plate'), fx = $('#plateFx'), tip = $('#plateTip'), mark = $('#plateMark');
     const g = cv.getContext('2d'), gx = fx.getContext('2d');
     let Y0 = 0.3;   // the beam's height on the plate: halfway between the header and the words, set in size()
@@ -233,7 +235,7 @@
         else if (fadeAcc > 300) { fadeAcc = 0; fade(0.055); }
         paintFx(t);
       }
-      if (seen && !document.hidden && !$('#home').hidden) requestAnimationFrame(frame);
+      if (seen && !document.hidden) requestAnimationFrame(frame);
       else running = false;
     }
     function paintStill() {
@@ -307,6 +309,7 @@
   const heroInfo = (d) => ({ won: d.prizeLamports ? '+' + sol(d.prizeLamports) + ' SOL' : 'Collapsed', who: ketHtml(short(d.winners[0].owner)) });
   function syncHero() {
     const now = Date.now(), last = lastDrawn(), newest = drawsList()[0], psi = $('#psi');
+    if (!psi) return;
     let txt, tone = '';
     if (!S) { txt = net === 'down' ? 'Live data is offline right now. Retrying.' : net === 'missing' ? 'Waiting for launch' : 'Reading the wave…'; tone = 'idle'; plate.release(); }
     else if (!live()) { txt = 'Waiting for launch'; tone = 'idle'; plate.release(); }
@@ -328,19 +331,23 @@
   function tick() {
     const now = Date.now(), ev = everyMs(), start = Math.floor(now / ev) * ev, left = Math.max(0, Math.ceil((start + ev - now) / 1000)), on = live();
     const txt = left >= 3600 ? pad(Math.floor(left / 3600)) + ':' + pad(Math.floor(left / 60) % 60) : pad(Math.floor(left / 60)) + ':' + pad(left % 60);
-    const off = !S && net === 'down', wait = net === 'wait', f = on ? (now - start) / ev : 0, clock = $('#clock'), pc = $('#pClock');
+    const off = !S && net === 'down', wait = net === 'wait', f = on ? (now - start) / ev : 0, clock = byId('clock'), pc = byId('pClock');
     const word = wait ? '--:--' : off ? 'Offline' : 'At launch';
-    setText($('#clkLbl'), on || wait ? 'Next collapse' : 'First collapse');
-    setText(clock, on ? txt : word);
-    clock.classList.toggle('words', !on && !wait);
-    setText($('#clkAt'), on ? 'at ' + hhmm(start + ev) + ' UTC' : wait ? '\u00a0' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
-    $('#rlFill').style.width = f * 100 + '%';
-    $('#rlMark').style.left = f * 100 + '%';
-    $('#rlMark').hidden = !on;
-    setText($('#pLbl'), on || wait ? 'Next collapse' : 'First collapse');
-    setText(pc, on ? txt : word);
-    pc.classList.toggle('words', !on && !wait);
-    $('#pRing').style.strokeDashoffset = String(94.25 * (1 - f));
+    if (clock) {
+      setText(byId('clkLbl'), on || wait ? 'Next collapse' : 'First collapse');
+      setText(clock, on ? txt : word);
+      clock.classList.toggle('words', !on && !wait);
+      setText(byId('clkAt'), on ? 'at ' + hhmm(start + ev) + ' UTC' : wait ? '\u00a0' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
+      byId('rlFill').style.width = f * 100 + '%';
+      byId('rlMark').style.left = f * 100 + '%';
+      byId('rlMark').hidden = !on;
+    }
+    if (pc) {
+      setText(byId('pLbl'), on || wait ? 'Next collapse' : 'First collapse');
+      setText(pc, on ? txt : word);
+      pc.classList.toggle('words', !on && !wait);
+      byId('pRing').style.strokeDashoffset = String(94.25 * (1 - f));
+    }
     if (on && lastSlot && start !== lastSlot) burst();   // a new draw is being sealed: look for it often
     lastSlot = start;
     syncHero();
@@ -351,20 +358,25 @@
     burstTimer = setInterval(() => { load(); if (++n >= 30) clearInterval(burstTimer); }, 4000);
   }
   function renderPot() {   // the live pot, or before there is one, what the prize is
-    const p = S && S.potLamports != null ? sol(S.potLamports) : null, el = $('#pot');
-    setText($('#potLbl'), p != null ? 'Pot' : 'Prize');
-    el.classList.toggle('words', p == null);
-    const v = p != null ? esc(p) + '<small>SOL</small>' : esc(cap1(shareTxt()));
-    if (el.innerHTML !== v) el.innerHTML = v;
-    setText($('#potSub'), p != null ? (cfg().prizePercent >= 100 ? 'goes to one holder' : shareTxt() + ' goes to one holder') : 'fills from creator fees');
-    setText($('#pPotLbl'), p != null ? 'Pot' : 'Prize');
-    setText($('#pPot'), p != null ? p + ' SOL' : cap1(shareTxt()));
-    $('#pPot').classList.toggle('words', p == null);
+    const p = S && S.potLamports != null ? sol(S.potLamports) : null, el = byId('pot');
+    if (el) {
+      setText(byId('potLbl'), p != null ? 'Pot' : 'Prize');
+      el.classList.toggle('words', p == null);
+      const v = p != null ? esc(p) + '<small>SOL</small>' : esc(cap1(shareTxt()));
+      if (el.innerHTML !== v) el.innerHTML = v;
+      setText(byId('potSub'), p != null ? (cfg().prizePercent >= 100 ? 'goes to one holder' : shareTxt() + ' goes to one holder') : 'fills from creator fees');
+    }
+    if (byId('pPot')) {
+      setText(byId('pPotLbl'), p != null ? 'Pot' : 'Prize');
+      setText(byId('pPot'), p != null ? p + ' SOL' : cap1(shareTxt()));
+      byId('pPot').classList.toggle('words', p == null);
+    }
   }
 
   // ---- the rules, as a slow band of equations, with the latest results mixed in
   let marqHtml = '';
   function renderMarquee() {
+    if (!byId('marq')) return;
     const op = (s) => '<span class="op">' + s + '</span>';
     const rules = [
       'tickets ' + op('=') + ' tokens ' + op('×') + ' hold bonus',
@@ -392,7 +404,7 @@
     const n = Number(m[1].replace(/[,_\s]/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1);
     return isFinite(n) && n > 0 ? n : null;
   }
-  const odds = (() => {
+  const odds = !$('#oddsIn') ? { update() {} } : (() => {
     const inp = $('#oddsIn'), rng = $('#oddsRange'), svg = $('#holdSvg'), curve = $('#curve');
     const X0 = 50, X1 = 590, YT = 26, YB = 180;   // the plot inside the 600 × 230 viewBox
     let days = 2, mineD = null, mineM = null, dragging = false, run = 0;
@@ -514,7 +526,7 @@
 
   // ---- how a measurement works: five steps, one drawing that changes with them. With a real
   // draw it shows that draw's list, fingerprint, round, ticket and prize; before, no numbers.
-  const how = (() => {
+  const how = !$('#howCv') ? { setData() {}, values() {}, redraw() {} } : (() => {
     const cv = $('#howCv'), lis = $$('#howSteps li'), g = cv.getContext('2d'), DUR = 3800;
     let W = 0, H = 0, dpr = 1, step = 0, t0 = 0, seen = false, running = false, autoAt = 0, pausedUntil = 0, data = null;
     const SYN = (() => {
@@ -563,7 +575,7 @@
     function frame(t) {
       if (t >= autoAt && t >= pausedUntil) go(step + 1, false);
       draw(t);
-      if (seen && !document.hidden && !$('#home').hidden) requestAnimationFrame(frame);
+      if (seen && !document.hidden) requestAnimationFrame(frame);
       else running = false;
     }
     const lab = (txt, y, col) => { g.font = '13.5px ' + F.sans; g.fillStyle = col || C.haze; g.textAlign = 'center'; g.fillText(txt, W / 2, y); };
@@ -681,17 +693,15 @@
   let tape = null, hoverIx = -1, cum = [];
   async function renderLast() {
     const d = lastDrawn(), body = $('#lastBody');
-    if (net === 'wait') return;
+    if (!body || net === 'wait') return;
     if (!d) {
       body.dataset.id = '';
       body.innerHTML = '<p class="empty">' + (live() ? 'No collapse yet. The first lands at ' + hhmm(nextAt()) + ' UTC.' : 'Nothing measured yet. The first collapse comes right after launch.') + '</p>';
-      how.setData(null); how.values(null);
       return;
     }
     if (body.dataset.id === d.id) {
       const st = $('#lastSt');
       if (st) st.innerHTML = tag(d);
-      holdersOf(d.id).then((h) => how.values(d, h));
       return;
     }
     body.dataset.id = d.id;
@@ -702,16 +712,14 @@
       + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets).toFixed(2) + '×' : '—') + '</b></div>'
       + '<div><span>drand round</span><b>' + (d.round != null ? fmt(d.round) : '—') + '</b></div>'
       + '<div><span>Status</span><b id="lastSt">' + tag(d) + '</b></div>'
-      + '<a href="#check-' + esc(d.id) + '">Re-run this draw</a></div>'
+      + '<a href="/verify#' + esc(d.id) + '">Re-run this draw</a></div>'
       + '<div class="spec"><div class="spec-h"><span>The ' + hhmm(a) + ' list: every holder, as wide as their tickets. Gold is the winning ticket.</span></div>'
       + '<div class="tape" id="tape"><canvas id="tapeCv" role="img" aria-label="Every holder in the draw as a band as wide as their tickets, the winner in gold"></canvas>'
       + '<div class="needle" id="needle" hidden><span id="needleLbl"></span></div><div class="tip" id="tip" hidden></div></div>'
       + '<div class="axis"><span>Ticket 0</span><span id="tapeTotal"></span></div></div>';
     bindTape();
-    how.values(d, null);
-    const [h, full] = await Promise.all([holdersOf(d.id), fullDraw(d.id)]);
+    const h = await holdersOf(d.id);
     if (body.dataset.id !== d.id) return;
-    how.setData(d, h, full); how.values(d, h);
     if (!h) { setText($('#tapeTotal'), 'List unavailable'); return; }
     tape = { h, owner: w.owner, ticket: BigInt(w.ticket || 0) };
     setText($('#tapeTotal'), fmt(tok(h.total)) + ' tickets');
@@ -722,6 +730,18 @@
     const tw = $('#tape').clientWidth, lw = $('#needleLbl').offsetWidth;
     n.classList.toggle('r', (pct / 100) * tw + lw + 16 > tw);   // the label goes left of the needle when it would run off
     if (!still) needleIo.observe($('#tape'));
+  }
+  let howKey = '';
+  async function renderHow() {   // the five steps, with the last real draw's numbers
+    if (!byId('howCv') || net === 'wait') return;
+    const d = lastDrawn(), key = d ? d.id + d.status : 'none';
+    if (key === howKey) return;
+    howKey = key;
+    if (!d) { how.setData(null); how.values(null); return; }
+    how.values(d, null);
+    const [h, full] = await Promise.all([holdersOf(d.id), fullDraw(d.id)]);
+    if (howKey !== key) return;
+    how.setData(d, h, full); how.values(d, h);
   }
   const needleIo = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) { const n = e.target.querySelector('.needle'); if (n) n.classList.add('go'); needleIo.unobserve(e.target); }
@@ -743,11 +763,11 @@
     });
     cv.addEventListener('pointerleave', () => { hoverIx = -1; tip.hidden = true; paintTape(); });
   }
-  new ResizeObserver(() => paintTape()).observe($('#lastBody'));
+  if ($('#lastBody')) new ResizeObserver(() => paintTape()).observe($('#lastBody'));
 
   function renderDraws() {
     const ds = drawsList(), el = $('#drawsBody');
-    if (net === 'wait') return;
+    if (!el || net === 'wait') return;
     setText($('#logNote'), ds.length ? 'The latest ' + ds.length + ', newest first' : '');
     if (!ds.length) {
       el.innerHTML = '<p class="empty">' + (live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Every measurement will be listed here with its list, its drand round and its payout.') + '</p>';
@@ -762,7 +782,7 @@
           + '<td class="mono">' + (w ? esc(short(w.owner)) : '<span class="mut">' + (d.status === 'skipped' ? esc(d.reason || 'Skipped') : 'Measuring…') + '</span>') + '</td>'
           + '<td class="r">' + (d.prizeLamports ? sol(d.prizeLamports) + ' SOL' : '—') + '</td>'
           + '<td class="hide-s">' + tag(d) + '</td>'
-          + '<td class="r"><a href="#check-' + esc(d.id) + '">Re-run</a></td></tr>';
+          + '<td class="r"><a href="/verify#' + esc(d.id) + '">Re-run</a></td></tr>';
       }).join('') + '</tbody></table>';
   }
 
@@ -774,19 +794,22 @@
     $$('[data-perday]').forEach((e) => setText(e, String(perDay())));
     $$('[data-max]').forEach((e) => setText(e, String(holdMax())));
     $$('[data-share-cap]').forEach((e) => setText(e, cap1(shareTxt())));
-    const sub = '<span>' + esc(everyWords()) + ',</span> <span>one holder takes ' + esc(c.prizePercent >= 100 ? 'the pot' : shareTxt()) + '.</span>';
-    if ($('#heroSub').innerHTML !== sub) $('#heroSub').innerHTML = sub;
-    const u = m >= 60 ? (x) => +(x / 60).toFixed(1) + 'h' : (x) => pad(Math.round(x));
-    setText($('#rl1'), u(m / 3)); setText($('#rl2'), u((2 * m) / 3)); setText($('#rl3'), u(m));
-    setText($('#caBtn'), has ? 'Copy CA' : 'CA soon');
-    setText($('#caText'), has ? short(c.mint) : 'CA soon');
-    $('#caKey').hidden = !has;
-    for (const b of [$('#caBtn'), $('#copyCa')]) b.setAttribute('aria-disabled', String(!has));
+    const hs = byId('heroSub');
+    if (hs) {
+      const sub = '<span>' + esc(everyWords()) + ',</span> <span>one holder takes ' + esc(c.prizePercent >= 100 ? 'the pot' : shareTxt()) + '.</span>';
+      if (hs.innerHTML !== sub) hs.innerHTML = sub;
+      const u = m >= 60 ? (x) => +(x / 60).toFixed(1) + 'h' : (x) => pad(Math.round(x));
+      setText(byId('rl1'), u(m / 3)); setText(byId('rl2'), u((2 * m) / 3)); setText(byId('rl3'), u(m));
+    }
+    setText(byId('caBtn'), has ? 'Copy CA' : 'CA soon');
+    setText(byId('caText'), has ? short(c.mint) : 'CA soon');
+    if (byId('caKey')) byId('caKey').hidden = !has;
+    for (const b of [byId('caBtn'), byId('copyCa')]) if (b) b.setAttribute('aria-disabled', String(!has));
     const chart = has ? 'https://dexscreener.com/solana/' + encodeURIComponent(c.mint) : '#';
-    $('#chart').setAttribute('aria-disabled', String(!has)); $('#chart').href = chart;
-    $('#fChart').hidden = !has; $('#fChart').href = chart;
-    for (const x of [$('#xLink'), $('#fX')]) { x.hidden = !c.xUrl; if (c.xUrl) x.href = c.xUrl; }
-    $('#potLink').innerHTML = c.pot ? 'The pot wallet is <a href="https://solscan.io/account/' + encodeURIComponent(c.pot) + '" target="_blank" rel="noopener">' + esc(short(c.pot)) + '</a>.' : '';
+    if (byId('chart')) { byId('chart').setAttribute('aria-disabled', String(!has)); byId('chart').href = chart; }
+    if (byId('fChart')) { byId('fChart').hidden = !has; byId('fChart').href = chart; }
+    for (const x of [byId('xLink'), byId('fX')]) if (x) { x.hidden = !c.xUrl; if (c.xUrl) x.href = c.xUrl; }
+    if (byId('potLink')) byId('potLink').innerHTML = c.pot ? 'The pot wallet is <a href="https://solscan.io/account/' + encodeURIComponent(c.pot) + '" target="_blank" rel="noopener">' + esc(short(c.pot)) + '</a>.' : '';
   }
   async function copyCa(e) {
     const c = cfg();
@@ -795,8 +818,7 @@
     try { await navigator.clipboard.writeText(c.mint); el.textContent = 'Copied'; } catch (_) { el.textContent = 'Select it'; }
     setTimeout(() => { el.textContent = was; }, 1500);
   }
-  $('#caBtn').addEventListener('click', copyCa);
-  $('#copyCa').addEventListener('click', copyCa);
+  for (const b of [byId('caBtn'), byId('copyCa')]) if (b) b.addEventListener('click', copyCa);
 
   // ---- re-run a measurement
   function step(ol, title) {
@@ -844,7 +866,7 @@
   async function showCheck(want) {
     const me = ++checkRun, ds = drawsList();
     const id = want || (lastDrawn() || ds[0] || {}).id;
-    $('#cPicks').innerHTML = ds.map((d) => '<a href="#check-' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + '</a>').join('');
+    $('#cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + '</a>').join('');
     const ol = $('#cSteps');
     ol.innerHTML = '';
     if (!id) {
@@ -892,7 +914,7 @@
         for (const x of h.holders) if (Pick.carry(pm.get(x.owner), x.amount, steps, h.rule) !== x.weight) { bad++; if (!first) first = x.owner; }
         sH.set(bad ? 'no' : 'ok', (bad ? fmt(bad) + ' holders’ hold times don’t follow from the previous list (first: ' + esc(short(first)) + ').' : 'Every holder’s hold time follows from the ' + hhmm(idAt(h.meta.prev)) + ' list, by the rule.')
           + kv([['Rule', '+' + h.rule.perDay / 1000 + '× per day held, up to ' + h.rule.max + '×. Buys start at 1×, sells keep their age, dropping out resets.'],
-            ['Previous list', '<a href="#check-' + esc(h.meta.prev) + '">' + esc(h.meta.prev) + '</a>'], ['Holders checked', fmt(h.holders.length)]]));
+            ['Previous list', '<a href="/verify#' + esc(h.meta.prev) + '">' + esc(h.meta.prev) + '</a>'], ['Holders checked', fmt(h.holders.length)]]));
       }
     }
 
@@ -930,34 +952,19 @@
       + kv(ws.map((w, i) => ['Winner' + (ws.length > 1 ? ' ' + (i + 1) : ''), w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, not paid yet' : 'not paid yet')])));
   }
 
-  // ---- where you are: the margin index and the pill
-  const idx = $$('#index a');
-  const spy = new IntersectionObserver((es) => {
-    for (const e of es) if (e.isIntersecting) idx.forEach((a) => a.classList.toggle('on', a.dataset.sec === e.target.id));
-  }, { rootMargin: '-45% 0px -50% 0px' });
-  for (const id of ['top', 'odds', 'how', 'obs', 'proof', 'faq']) spy.observe(document.getElementById(id));
-  new IntersectionObserver((es) => {
-    const away = !es[0].isIntersecting;
-    $('#pill').classList.toggle('on', away);
-    $('#index').classList.toggle('on', away && !$('#home').hidden);
-  }, { threshold: 0.1 }).observe($('#top'));
+  // ---- the pill: once the hero, or the page's heading, has scrolled out of view
+  const pillAnchor = byId('top') || document.querySelector('.page .sh');
+  if (pillAnchor && byId('pill')) new IntersectionObserver((es) => { byId('pill').classList.toggle('on', !es[0].isIntersecting); }, { threshold: 0 }).observe(pillAnchor);
 
-  // ---- routes: #check or #check-<draw id> is the re-run view; anything else is the page
-  let pendingCheck = null;
-  function route() {
-    const h = decodeURIComponent(location.hash.slice(1)), chk = h === 'check' || h.startsWith('check-');
-    $('#home').hidden = chk; $('#check').hidden = !chk;
-    if (chk) {
-      $('#index').classList.remove('on');
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      if (S || net !== 'wait') showCheck(h.slice(6)); else pendingCheck = h.slice(6);
-    } else {
-      const el = h && document.getElementById(h);
-      if (el) el.scrollIntoView();
-      requestAnimationFrame(() => { paintTape(); plate.kick(); how.redraw(); });
-    }
+  // ---- /verify#<draw id> picks a draw; links from the old one-page site still land in the right place
+  const onVerify = !!byId('cSteps');
+  const hashId = () => decodeURIComponent(location.hash.slice(1)).replace(/^check-?/, '');
+  if (onVerify) window.addEventListener('hashchange', () => showCheck(hashId()));
+  if (byId('top') && location.hash) {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const to = h === 'check' || h.startsWith('check-') ? '/verify' + (h.length > 6 ? '#' + h.slice(6) : '') : { odds: '/odds', how: '/how', obs: '/draws', proof: '/how', faq: '/faq' }[h];
+    if (to) location.replace(to);
   }
-  window.addEventListener('hashchange', route);
 
   // ---- load and keep fresh
   let loading = false, firstLoad = true;
@@ -972,10 +979,10 @@
       if (firstLoad && last && !still) intro = { from: Date.now() + 2600, until: Date.now() + 9000 };
       if (last) prevLastId = last.id;
       if (newest && plate.id !== newest.id) holdersOf(newest.id).then((h) => { if (h) { plate.setData(newest.id, h); syncHero(); } });
-      renderSettings(); renderPot(); renderMarquee(); renderDraws(); renderLast(); tick();
+      renderSettings(); renderPot(); renderMarquee(); renderDraws(); renderLast(); renderHow(); tick();
       if (firstLoad) {
         firstLoad = false;
-        if (pendingCheck !== null) { showCheck(pendingCheck); pendingCheck = null; }
+        if (onVerify) showCheck(hashId());
       }
       odds.update();
     } catch (e) { console.error(e); }
@@ -984,18 +991,17 @@
   // The headline never runs past its column, whatever the fonts turn out to be.
   function fitHead() {
     const h = $('#h1');
+    if (!h) return;
     h.style.fontSize = '';
     let fs = parseFloat(getComputedStyle(h).fontSize);
     while (h.scrollWidth > h.clientWidth + 1 && fs > 40) { fs -= 2; h.style.fontSize = fs + 'px'; }
     plate.relayout();
   }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitHead(); $('#top').classList.add('ready'); });
-  setTimeout(() => $('#top').classList.add('ready'), 900);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHead);
   window.addEventListener('resize', fitHead);
   fitHead();
 
   renderSettings(); renderMarquee(); tick(); odds.update();
-  route();
   load();
   setInterval(tick, 1000);
   setInterval(load, 15000);

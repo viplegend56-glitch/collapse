@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How it works | Collapse</title>
+<meta name="description" content="How a Collapse draw works: the list is sealed, fingerprinted, rolled by drand, collapsed to one ticket, and paid.">
+<meta name="theme-color" content="#0B0916">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Collapse">
+<meta property="og:title" content="How it works | Collapse">
+<meta property="og:description" content="Every 30 minutes, one holder takes the pot.">
+<meta property="og:image" content="https://collapseonsol.site/brand/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://collapseonsol.site/brand/og.png">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/style.css?v=5">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/brand/collapse-logo.svg" alt="Collapse" width="98" height="31"><span>$COLLAPSE</span></a>
+    <nav class="nav" aria-label="Site">
+      <a class="nl" href="/odds">Odds</a><a class="nl" href="/how" aria-current="page">How it works</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/verify">Verify</a><a class="nl" href="/faq">FAQ</a>
+      <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
+      <button class="btn ghost" type="button" id="caBtn" aria-disabled="true">CA soon</button>
+      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/">Home</a><a href="/odds">Odds</a><a href="/how" aria-current="page">How it works</a><a href="/draws">Draws</a><a href="/verify">Verify</a><a href="/faq">FAQ</a></div></details>
+    </nav>
+  </div>
+</header>
+<main id="main" class="page">
+  <section class="sec" aria-labelledby="howH">
+    <div class="wrap">
+      <header class="sh"><span class="ket" aria-hidden="true">how</span><h1 id="howH">Nobody picks.<em>Not even us.</em></h1></header>
+      <div class="how in">
+        <figure class="how-fig"><canvas id="howCv" role="img" aria-label="A measurement, step by step: the list is sealed, fingerprinted, a public random number arrives, one ticket is picked, the pot is paid."></canvas></figure>
+        <div>
+          <ol class="steps" id="howSteps">
+            <li data-step="0"><button type="button"><span class="n">1</span><span class="t">Seal</span><span class="d">At <span data-times>:00 and :30 UTC</span>, every wallet holding <span data-min>100K</span>+ is written into a list with its tickets.</span><span class="v" id="hv0"></span></button></li>
+            <li data-step="1"><button type="button"><span class="n">2</span><span class="t">Fingerprint</span><span class="d">The list’s SHA-256 goes public before any randomness exists, so nobody can edit it afterwards.</span><span class="v" id="hv1"></span></button></li>
+            <li data-step="2"><button type="button"><span class="n">3</span><span class="t">Roll</span><span class="d">Thirty seconds later, drand’s public beacon gives a random number that nobody can choose or see early.</span><span class="v" id="hv2"></span></button></li>
+            <li data-step="3"><button type="button"><span class="n">4</span><span class="t">Collapse</span><span class="d">SHA-256 of the fingerprint and the roll lands on one ticket. Every ticket is equally likely.</span><span class="v" id="hv3"></span></button></li>
+            <li data-step="4"><button type="button"><span class="n">5</span><span class="t">Pay</span><span class="d"><span data-share-cap>The whole pot</span> goes to that wallet, and the transaction is linked here.</span><span class="v" id="hv4"></span></button></li>
+          </ol>
+          <p class="how-more"><a href="/verify">Re-run the last draw yourself</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta" id="proof" aria-labelledby="proofH">
+    <div class="wrap">
+      <span class="ket">proof</span>
+      <h2 id="proofH">Don’t take our word for it.</h2>
+      <p>Your browser re-hashes the sealed list, fetches the drand round, checks its signature and runs the same code the server ran.</p>
+      <a class="btn" href="/verify">Re-run the last draw</a>
+    </div>
+  </section>
+
+</main>
+<footer class="foot">
+  <div class="wrap f-row">
+    <nav class="f-links" aria-label="More">
+      <a href="/odds">Your odds</a>
+      <a href="/how">How it works</a>
+      <a href="/draws">Draws</a>
+      <a href="/verify">Verify a draw</a>
+      <a href="/faq">FAQ</a>
+      <a id="fChart" href="#" target="_blank" rel="noopener" hidden>Chart</a>
+      <a id="fX" href="#" target="_blank" rel="noopener" hidden>X</a>
+      <a href="https://drand.love" target="_blank" rel="noopener">drand</a>
+    </nav>
+    <p class="fine">Randomness: drand, the League of Entropy’s public beacon. Collapse is not affiliated with either. Quantum in name only.</p>
+  </div>
+</footer>
+<a class="pill" id="pill" href="/" aria-label="Home">
+  <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(226,218,255,.16)" stroke-width="2"/><circle id="pRing" cx="18" cy="18" r="15" fill="none" stroke="#BCA9FF" stroke-width="2" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="94.25"/></svg>
+  <span class="pl"><span id="pLbl">Next collapse</span><b id="pClock">--:--</b></span>
+  <i aria-hidden="true"></i>
+  <span class="pl pot"><span id="pPotLbl">Pot</span><b id="pPot">—</b></span>
+</a>
+
+<!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
+<script src="/pick.js?v=5"></script>
+<script src="/app.js?v=5"></script>
+</body>
+</html>

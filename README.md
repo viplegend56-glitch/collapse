@@ -87,12 +87,21 @@ that is up to 48 payouts a day.
 - Storage: holder lists are gzipped and expire after `SNAPSHOT_DAYS`.
 - Helius: one holder read per draw (paged), plus balance reads for the pot.
 
-## The page
+## The pages
 
-`index.html` (markup and styles) and `app.js` (everything that moves). The type is Latin Modern,
-the Computer Modern of physics papers, subset into `fonts/` so nothing loads from a font service
-(GUST Font License, renamed as it asks; see `fonts/README.txt`). With no API it shows the rules and
-the before-launch state; it never shows a number it doesn't have.
+- `index.html` home: the detector plate, the clock and the pot. `odds.html` your odds, `how.html` how
+  a draw works, `draws.html` every draw, `verify.html` re-run a draw (`/verify#<draw id>`), `faq.html`.
+  Vercel and GitHub Pages both serve them without the `.html` (`/odds`, `/verify`).
+- They share `style.css` and `app.js`; each part of `app.js` only runs on the page that has it. The
+  pages load them as `style.css?v=5` and `app.js?v=5`: when either file changes, raise that number in
+  every page, so no browser pairs a new page with an old saved script.
+- `brand/`: the logo (`collapse-logo.svg`, `collapse-logo-ink.svg` for light backgrounds), the mark,
+  the favicons, `icon-1000.png` (the token image), `icon-400.png` and `x-banner.png` (X profile),
+  and `og.png`, the picture shown when someone shares the link.
+- The type is Latin Modern, the Computer Modern of physics papers, subset into `fonts/` (GUST Font
+  License, renamed as it asks; see `fonts/README.txt`). With no API the pages show the rules and the
+  before-launch state; they never show a number they don't have.
+- `CNAME` is the domain for GitHub Pages; Vercel ignores it.
 
 ## Run it on your computer
 
