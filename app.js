@@ -18,6 +18,7 @@
   const hhmm = (ms) => { const d = new Date(ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
   const hms = (ms) => hhmm(ms) + ':' + pad(new Date(ms).getUTCSeconds());
   const day = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const ago = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 48 * 60 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
   const utc = (ms) => (ms ? new Date(ms).toUTCString().replace('GMT', 'UTC') : '—');
   const compact = (n) => (n >= 1e9 ? +(n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M' : n >= 1e5 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'K' : String(Math.round(n)));
   const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -434,7 +435,7 @@
       txt = 'Measuring. The roll lands 30 seconds after the lock.'; sup = true; plate.setMeasuring(true); plate.release();
     } else if (last && (still || now < showLastUntil || (intro && now >= intro.from && now < intro.until))) {
       plate.setMeasuring(false); plate.collapseTo(last.winners[0].owner, heroInfo(last));
-      txt = (last.test ? 'Test draw, winner set by hand: ' : now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse, ' + hhmm(at(last)) + ' UTC: ') + short(last.winners[0].owner); tone = 'gold';
+      txt = (last.test ? 'Test draw, winner set by hand: ' : now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse: ') + short(last.winners[0].owner); tone = 'gold';
     } else {
       plate.setMeasuring(false); plate.release();
       txt = newest ? fmt(newest.holders) + ' holders in superposition' : LIVE && LIVE.rows.length ? fmt(LIVE.rows.length) + ' holders in superposition' : 'No measurement yet';
@@ -516,7 +517,7 @@
       'randomness from drand, 30 seconds after the lock',
     ];
     const res = drawsList().filter((d) => !d.test && d.winners && d.winners.length && d.status !== 'skipped').slice(0, 6)
-      .map((d) => hhmm(at(d)) + '&ensp;<span class="m">|𝜓⟩ → |</span>' + esc(short(d.winners[0].owner)) + '<span class="m">⟩</span>' + (d.prizeLamports ? '&ensp;<span class="gold">+' + sol(d.prizeLamports) + ' SOL</span>' : ''));
+      .map((d) => '<span class="m">|𝜓⟩ → |</span>' + esc(short(d.winners[0].owner)) + '<span class="m">⟩</span>' + (d.prizeLamports ? '&ensp;<span class="gold">+' + sol(d.prizeLamports) + ' SOL</span>' : ''));
     const items = [];
     for (let i = 0; i < Math.max(rules.length, res.length); i++) { if (rules[i]) items.push(rules[i]); if (res[i]) items.push(res[i]); }
     const html = items.map((x) => '<span class="mi">' + x + '</span><span class="ms" aria-hidden="true">𝜓</span>').join('');
@@ -592,10 +593,10 @@
       if (ADDR.test(v)) {
         if (L) {
           const f = L.byOwner.get(v);
-          if (!f) msg = 'Not in the ' + hhmm(L.drawAt) + ' draw right now. A wallet needs ' + compact(cfg().minHold) + '+ tokens to enter.';
+          if (!f) msg = 'Not in the next draw right now. A wallet needs ' + compact(cfg().minHold) + '+ tokens to enter.';
           else {
             found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f, L.rule); mineD = heldDays(f, L.rule); mineM = m;
-            msg = 'In the ' + hhmm(L.drawAt) + ' draw right now: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
+            msg = 'In the next draw right now: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
           }
         } else if (liveSt === 'wait') msg = 'Looking it up…';
         else if (!d || !d.tickets) msg = 'Wallet lookups start with the first measurement.';
@@ -605,10 +606,10 @@
           if (me !== run) return;
           const f = h && h.holders.find((x) => x.owner === v);
           if (!h) msg = 'Couldn’t load that measurement’s list. Try again in a moment.';
-          else if (!f) msg = 'Not in the ' + hhmm(at(d)) + ' measurement. Hold ' + compact(cfg().minHold) + '+ to enter.';
+          else if (!f) msg = 'Not in the last measurement. Hold ' + compact(cfg().minHold) + '+ to enter.';
           else {
             found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f, h.rule); mineD = heldDays(f, h.rule); mineM = m;
-            msg = 'In the ' + hhmm(at(d)) + ' measurement: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
+            msg = 'In the last measurement: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
           }
         }
       } else {
@@ -631,11 +632,11 @@
       const all = L ? (found ? L.total : L.total + (tickets || 0n)) : 0n;
       if (tickets != null && L && all > 0n) {
         readout(Number((tickets * 1000000n) / all) / 1e6);
-        setText(basis, 'Against everyone in the ' + hhmm(L.drawAt) + ' UTC draw right now: ' + plural(L.rows.length, 'wallet', 'wallets') + ', ' + compact(tok(L.total)) + ' tickets.');
+        setText(basis, 'Against everyone in the next draw right now: ' + plural(L.rows.length, 'wallet', 'wallets') + ', ' + compact(tok(L.total)) + ' tickets.');
       } else if (tickets != null && d && d.tickets) {
         const T = BigInt(d.tickets);
         readout(Number((tickets * 1000000n) / (found ? T : T + tickets)) / 1e6);
-        setText(basis, 'Against the ' + hhmm(at(d)) + ' UTC list: ' + fmt(d.holders) + ' holders, ' + compact(tok(T)) + ' tickets.');
+        setText(basis, 'Against the last list: ' + fmt(d.holders) + ' holders, ' + compact(tok(T)) + ' tickets.');
       } else {
         readout(null);
         setText(basis, tickets == null ? '' : live() ? 'The chances show once the holders are read.' : 'The chances show after launch, against the real list.');
@@ -709,7 +710,7 @@
         return;
       }
       const w = d.winners[0];
-      v(0, esc(hhmm(at(d))) + ' UTC: ' + fmt(d.holders) + ' holders' + (h ? ', ' + compact(tok(h.total)) + ' tickets' : ''));
+      v(0, cap1(ago(at(d))) + ': ' + fmt(d.holders) + ' holders' + (h ? ', ' + compact(tok(h.total)) + ' tickets' : ''));
       v(1, 'sha256 ' + esc(String(d.snapshotHash).slice(0, 20)) + '…');
       v(2, d.round != null ? 'drand round ' + fmt(d.round) : 'waiting for the round');
       v(3, (w.ticket != null && w.of ? 'ticket ' + compact(tok(w.ticket)) + ' of ' + compact(tok(w.of)) + ', ' : '') + esc(short(w.owner)));
@@ -865,7 +866,7 @@
     if (!body || net === 'wait') return;
     if (!d) {
       body.dataset.id = '';
-      setHtml(body, '<p class="empty">' + (live() ? 'No collapse yet. The first lands at ' + hhmm(nextAt()) + ' UTC.' : 'Nothing measured yet. The first collapse comes right after launch.') + '</p>');
+      setHtml(body, '<p class="empty">' + (live() ? 'No collapse yet. The first lands when the timer runs out.' : 'Nothing measured yet. The first collapse comes right after launch.') + '</p>');
       return;
     }
     if (body.dataset.id === d.id) {
@@ -876,7 +877,7 @@
     }
     body.dataset.id = d.id;
     const w = d.winners[0], a = at(d);
-    body.innerHTML = '<div class="last-top"><div><div class="lt-when">' + (d.test ? 'Test draw at ' + hhmm(a) + ' UTC, ' + day(a) + '. The winner was set by hand, not drawn.' : 'Collapsed at ' + hhmm(a) + ' UTC, ' + day(a)) + '</div><div class="lt-addr">' + esc(w.owner) + '</div></div>'
+    body.innerHTML = '<div class="last-top"><div><div class="lt-when">' + (d.test ? 'Test draw, ' + ago(a) + '. The winner was set by hand, not drawn.' : 'Collapsed ' + ago(a)) + '</div><div class="lt-addr">' + esc(w.owner) + '</div></div>'
       + '<div class="lt-won">' + (d.prizeLamports ? sol(d.prizeLamports) : '—') + '<small>SOL</small></div></div>'
       + '<div class="facts"><div><span>Holders in the list</span><b>' + fmt(d.holders) + '</b></div>'
       + '<div><span>Winner’s hold bonus</span><b>' + (w.tickets && w.amount ? Pick.multiplier(w.amount, w.tickets, d.rule).toFixed(2) + '×' : '—') + '</b></div>'
@@ -884,7 +885,7 @@
       + '<div><span>Status</span><b id="lastSt">' + tag(d) + '</b></div>'
       + '<div><span>Payout</span><b id="lastPay">' + (paidSig(d) ? txLink(paidSig(d), 'Solscan') : 'Not paid yet') + '</b></div>'
       + '<a href="/verify#' + esc(d.id) + '">' + (d.test ? 'Its record' : 'Re-run this draw') + '</a></div>'
-      + '<div class="spec"><div class="spec-h"><span>The ' + hhmm(a) + ' list: every holder, as wide as their tickets. Gold is ' + (d.test ? 'the wallet set as the winner.' : 'the winning ticket.') + '</span></div>'
+      + '<div class="spec"><div class="spec-h"><span>The list: every holder, as wide as their tickets. Gold is ' + (d.test ? 'the wallet set as the winner.' : 'the winning ticket.') + '</span></div>'
       + '<div class="tape" id="tape"><canvas id="tapeCv" role="img" aria-label="Every holder in the draw as a band as wide as their tickets, the winner in gold"></canvas>'
       + '<div class="needle" id="needle" hidden><span id="needleLbl"></span></div><div class="tip" id="tip" hidden></div></div>'
       + '<div class="axis"><span>Ticket 0</span><span id="tapeTotal"></span></div></div>';
@@ -935,13 +936,13 @@
     if (!el || net === 'wait') return;
     setText(byId('logNote'), ds.length ? 'The latest ' + ds.length + ', newest first' : '');
     if (!ds.length) {
-      setHtml(el, '<p class="empty">' + (live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Every measurement will be listed here with its list, its drand round and its payout.') + '</p>');
+      setHtml(el, '<p class="empty">' + (live() ? 'The first measurement is sealed when the timer runs out.' : 'Every measurement will be listed here with its list, its drand round and its payout.') + '</p>');
       return;
     }
-    setHtml(el, '<table class="tbl"><thead><tr><th>Time, UTC</th><th class="r hide-s">Holders</th><th class="r hide-m">drand round</th><th>Collapsed to</th><th class="r">Prize</th><th class="hide-s">Status</th><th class="r"><span class="sr">Re-run</span></th></tr></thead><tbody>'
+    setHtml(el, '<table class="tbl"><thead><tr><th>When</th><th class="r hide-s">Holders</th><th class="r hide-m">drand round</th><th>Collapsed to</th><th class="r">Prize</th><th class="hide-s">Status</th><th class="r"><span class="sr">Re-run</span></th></tr></thead><tbody>'
       + ds.map((d) => {
         const a = at(d), w = d.winners && d.winners[0];
-        return '<tr><td class="t"><b>' + hhmm(a) + '</b><small>' + day(a) + '</small></td>'
+        return '<tr><td class="t"><b>' + ago(a) + '</b></td>'
           + '<td class="r hide-s">' + fmt(d.holders) + '</td>'
           + '<td class="r hide-m mono">' + (d.round != null ? fmt(d.round) : '—') + '</td>'
           + (w ? '<td class="mono kt won">' + kh(w.owner) + '</td>' : '<td><span class="mut">' + (d.status === 'skipped' ? esc(d.reason || 'Skipped') : 'Measuring…') + '</span></td>')
@@ -984,8 +985,8 @@
       else if (liveSt === 'missing') meta = 'This copy of the site has no live data. The holder list shows on the live site.';
       else if (liveSt === 'off') meta = liveWhy === 'no_mint' ? 'The holder list shows once the CA is set.' : 'The holder list isn’t connected yet.';
       else if (liveSt === 'down') meta = 'Couldn’t read the holders just now. Trying again in a minute.';
-      else meta = 'CA ' + short(L.mint) + ', read from Solana at ' + hms(L.at) + ' UTC' + (L.stale ? ' (the last read; Solana didn’t answer just now)' : '') + ' and refreshed every minute. '
-        + (L.prev ? 'Hold times carry over from the ' + hhmm(idAt(L.prev)) + ' UTC list.' : 'No list has been sealed yet, so everyone starts at 1×.');
+      else meta = 'CA ' + short(L.mint) + ', read from Solana ' + ago(L.at) + (L.stale ? ' (the last read; Solana didn’t answer just now)' : '') + ' and refreshed every minute. '
+        + (L.prev ? 'Hold times carry over from the last list.' : 'No list has been sealed yet, so everyone starts at 1×.');
       setText(byId('hMeta'), meta);
       byId('hSpec').hidden = !rows.length;
       byId('hFindBox').hidden = !rows.length;
@@ -1022,7 +1023,7 @@
         if (c.belowMin) bits.push(plural(c.belowMin, 'wallet holds', 'wallets hold') + ' under ' + compact(L.minHold));
         if (c.programs) bits.push(plural(c.programs, 'program account', 'program accounts') + ' (the pool, the bonding curve and the like)');
         if (c.excluded) bits.push(plural(c.excluded, 'excluded wallet', 'excluded wallets') + ' (the pot and any the dev set apart)');
-        out = (bits.length ? 'Not in the draw: ' + andList(bits) + '. ' : '') + 'This is the list as it stands now: buys, sells and transfers change it until it is sealed at ' + hhmm(L.drawAt) + ' UTC. ' + sellWords(L.rule && L.rule.sell);
+        out = (bits.length ? 'Not in the draw: ' + andList(bits) + '. ' : '') + 'This is the list as it stands now: buys, sells and transfers change it until it is sealed when the timer runs out. ' + sellWords(L.rule && L.rule.sell);
       }
       setText(byId('hOut'), out);
       paint();
@@ -1110,16 +1111,16 @@
     if (!byId('cSteps')) return;
     const me = ++checkRun, ds = drawsList();
     const id = want || (lastDrawn() || ds[0] || {}).id;
-    byId('cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + (d.test ? ' test' : '') + '</a>').join('');
+    byId('cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + ago(at(d)) + (d.test ? ', test' : '') + '</a>').join('');
     const ol = byId('cSteps');
     ol.innerHTML = '';
     if (!id) {
       checkHead('Nothing measured yet.', '');
-      setText(byId('cSub'), live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC. Come back after it to re-run it here.' : S ? 'Draws start when the coin launches. Every one of them can be re-run here.' : 'This copy of the site has no live data. Draws can be re-run on the live site once the coin launches.');
+      setText(byId('cSub'), live() ? 'The first measurement is sealed when the timer runs out. Come back after it to re-run it here.' : S ? 'Draws start when the coin launches. Every one of them can be re-run here.' : 'This copy of the site has no live data. Draws can be re-run on the live site once the coin launches.');
       return;
     }
     const a = idAt(id);
-    checkHead(isFinite(a) ? 'The ' + hhmm(a) + ' measurement.' : 'Re-run a measurement.', isFinite(a) ? day(a) + ', ' + new Date(a).getUTCFullYear() + ', UTC' : '');
+    checkHead('Re-run the measurement.', '');
     setText(byId('cSub'), 'Your browser repeats the measurement, step by step, with nothing taken on trust.');
     const d = await src.draw(id).catch(() => null);
     if (me !== checkRun) return;
@@ -1135,7 +1136,7 @@
       s1.set(hash === d.snapshotHash ? 'ok' : 'no', (hash === d.snapshotHash ? 'Its SHA-256 matches the fingerprint published at the lock.' : 'Its SHA-256 does not match the published fingerprint.') + kv([
         ['Fingerprint', esc(d.snapshotHash)], ['This file', esc(hash)],
         ['Holders', fmt(h.holders.length) + ', ' + compact(d.minHold) + '+ tokens each, ' + fmt(tok(h.total)) + ' tickets in all'],
-        ['Locked', utc(d.committedAt) + ', slot ' + fmt(d.slot)],
+        ['Locked', cap1(ago(d.committedAt)) + ', slot ' + fmt(d.slot)],
         ['File', '<span class="fr"><button class="copy" type="button" id="cpSnap">Copy</button><details><summary>Show</summary><pre>' + esc(h.text) + '</pre></details></span>']]));
       byId('cpSnap').addEventListener('click', async (e) => {
         const b = e.currentTarget;
@@ -1162,7 +1163,7 @@
         const steps = Math.max(1, Math.round((idAt(d.id) - idAt(h.meta.prev)) / (h.rule.every * 60000))), pm = new Map(ph.holders.map((x) => [x.owner, x]));
         let bad = 0, first = null;
         for (const x of h.holders) if (Pick.carry(pm.get(x.owner), x.amount, steps, h.rule) !== x.weight) { bad++; if (!first) first = x.owner; }
-        sH.set(bad ? 'no' : 'ok', (bad ? fmt(bad) + ' holders’ hold times don’t follow from the previous list (first: ' + esc(short(first)) + ').' : 'Every holder’s hold time follows from the ' + hhmm(idAt(h.meta.prev)) + ' list, by the rule.')
+        sH.set(bad ? 'no' : 'ok', (bad ? fmt(bad) + ' holders’ hold times don’t follow from the previous list (first: ' + esc(short(first)) + ').' : 'Every holder’s hold time follows from the list before it, by the rule.')
           + kv([['Rule', '+' + h.rule.perDay / 1000 + '× per day held, up to ' + h.rule.max + '×. Buys start at 1×. ' + sellWords(h.rule.sell) + ' Dropping out resets.'],
             ['Previous list', '<a href="/verify#' + esc(h.meta.prev) + '">' + esc(h.meta.prev) + '</a>'], ['Holders checked', fmt(h.holders.length)]]));
       }
@@ -1170,11 +1171,11 @@
 
     const lead = d.lead || DRAND.lead, s2 = step(ol, 'Locked before the roll');
     if (d.afterRound == null) s2.set('wait', 'drand’s round hasn’t been noted yet.');
-    else if (d.round == null) s2.set('wait', 'Waiting for drand round ' + fmt(d.afterRound + lead) + ', due ' + hms(timeOf(d.afterRound + lead)) + ' UTC.');
+    else if (d.round == null) s2.set('wait', 'Waiting for drand round ' + fmt(d.afterRound + lead) + ', due within a minute.');
     else {
       const ok = d.round === d.afterRound + lead && timeOf(d.round) > d.committedAt;
       s2.set(ok ? 'ok' : 'no', (ok ? 'Round ' + fmt(d.round) + ' came out ' + Math.round((timeOf(d.round) - d.committedAt) / 1000) + ' s after the lock.' : 'The round used is not the one the rule gives.')
-        + kv([['Locked', hms(d.committedAt) + ' UTC'], ['Round noted', fmt(d.afterRound) + ', ' + hms(timeOf(d.afterRound)) + ' UTC'], ['Round used', fmt(d.round) + ', ' + hms(timeOf(d.round)) + ' UTC']]));
+        + kv([['Round at the lock', fmt(d.afterRound)], ['Round used', fmt(d.round) + ', ' + Math.round((timeOf(d.round) - d.committedAt) / 1000) + ' s after the lock']]));
     }
 
     const s3 = step(ol, d.round != null ? 'drand round ' + fmt(d.round) : 'The roll');

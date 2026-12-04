@@ -532,3 +532,11 @@ main:focus{outline:none}
 @media (prefers-reduced-motion:reduce){
   .word .qg,.word .qw,.page .sh h1,.word.sup .qg{animation:none}
 }
+
+/* the X link, as its logo */
+a.xl{display:inline-grid;place-items:center;width:40px;height:40px;border:1px solid var(--line2);border-radius:2px;color:var(--silver);transition:border-color .2s,color .2s}
+a.xl[hidden]{display:none}
+a.xl svg{width:16px;height:16px;fill:currentColor}
+a.xl:hover{border-color:var(--laser2);color:#fff}
+.f-links a.xl{width:34px;height:34px;vertical-align:middle}
+.f-links a.xl svg{width:14px;height:14px}
