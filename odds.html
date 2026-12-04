@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/style.css?v=7">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -26,14 +26,15 @@
   <div class="wrap">
     <a class="brand" href="/"><b>Collapse</b></a>
     <nav class="nav" aria-label="Site">
-      <a class="nl" href="/odds" aria-current="page">Odds</a><a class="nl" href="/how">How it works</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/verify">Verify</a><a class="nl" href="/faq">FAQ</a>
+      <a class="nl" href="/holders">Holders</a><a class="nl" href="/odds" aria-current="page">Odds</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/how">How it works</a><a class="nl" href="/verify">Verify</a>
       <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
       <button class="btn ghost" type="button" id="caBtn" aria-disabled="true">CA soon</button>
-      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/">Home</a><a href="/odds" aria-current="page">Odds</a><a href="/how">How it works</a><a href="/draws">Draws</a><a href="/verify">Verify</a><a href="/faq">FAQ</a></div></details>
+      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/">Home</a><a href="/holders">Holders</a><a href="/odds" aria-current="page">Odds</a><a href="/draws">Draws</a><a href="/how">How it works</a><a href="/verify">Verify</a></div></details>
     </nav>
   </div>
+  <p class="sr" id="routeMsg" aria-live="polite"></p>
 </header>
-<main id="main" class="page">
+<main id="main" class="page" tabindex="-1">
   <section class="sec" aria-labelledby="oddsH">
     <div class="wrap">
       <header class="sh"><span class="ket" aria-hidden="true">odds</span><h1 id="oddsH">Hold more. Hold longer.<em>Your tickets are your tokens times a hold bonus.</em></h1></header>
@@ -55,7 +56,7 @@
           </div>
         </div>
         <div class="read" aria-live="polite">
-          <div class="r-l">Chance per draw</div>
+          <div class="r-l">Chance per draw <span class="born"><span class="m">P</span> = <span class="m">|⟨</span>you<span class="m">|𝜓⟩|²</span></span></div>
           <div class="r-big dim" id="oddsBig">—</div>
           <dl class="r-grid">
             <div><dt>Your tickets</dt><dd id="oddsTickets">—</dd></div>
@@ -66,6 +67,7 @@
           <p class="r-note" id="oddsNote"></p>
           <p class="r-basis" id="oddsBasis"></p>
           <p class="r-basis" id="oddsUsd"></p>
+          <p class="r-all"><a href="/holders">Everyone’s odds, live</a></p>
         </div>
       </div>
     </div>
@@ -75,16 +77,16 @@
 <footer class="foot">
   <div class="wrap f-row">
     <nav class="f-links" aria-label="More">
+      <a href="/holders">Holders</a>
       <a href="/odds">Your odds</a>
-      <a href="/how">How it works</a>
       <a href="/draws">Draws</a>
+      <a href="/how">How it works</a>
       <a href="/verify">Verify a draw</a>
-      <a href="/faq">FAQ</a>
       <a id="fChart" href="#" target="_blank" rel="noopener" hidden>Chart</a>
       <a id="fX" href="#" target="_blank" rel="noopener" hidden>X</a>
       <a href="https://drand.love" target="_blank" rel="noopener">drand</a>
     </nav>
-    <p class="fine">Randomness: drand, the League of Entropy’s public beacon. Collapse is not affiliated with either. Quantum in name only.</p>
+    <p class="fine">Randomness: drand, the League of Entropy’s public beacon; Collapse is not affiliated with it. The quantum is the theme. The randomness comes from drand, not from a quantum device.</p>
   </div>
 </footer>
 <a class="pill" id="pill" href="/" aria-label="Home">
@@ -95,7 +97,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=6"></script>
-<script src="/app.js?v=6"></script>
+<script src="/pick.js?v=7"></script>
+<script src="/app.js?v=7"></script>
 </body>
 </html>

@@ -71,6 +71,14 @@ Domains) and turn Pages off.
 5. Redeploy, then open `/api/health?beacon=1`: `sameChain` and `signatureMatches` should be true.
    After you set `MINT`, `/api/health?holders=1` shows how many wallets could enter right now.
 
+## Who's in the next draw
+
+`/api/holders` answers with every wallet that would be in the next draw if nothing changed before it
+is sealed: its tokens and the hold time it carries (the same arithmetic as the seal, so the odds on the
+Holders page are the ones the next list will give), plus how many wallets were left out and why. It
+works as soon as `MINT` and `HELIUS_API_KEY` are set, before any draw, so a test coin shows up
+straight away.
+
 ## Fees into the pot
 
 The site never holds or moves money. Point the coin's creator fees at the pot wallet (claim them and
@@ -88,16 +96,27 @@ that is up to 48 payouts a day.
   (a sorted set and one `MGET`). The free plan covers a minute-by-minute scheduler; heavy traffic may
   need pay-as-you-go.
 - Storage: holder lists are gzipped and expire after `SNAPSHOT_DAYS`.
-- Helius: one holder read per draw (paged), plus balance reads for the pot.
+- Helius: one holder read per draw (paged), plus balance reads for the pot. The Holders page adds at
+  most one holder read a minute, and only while someone has it open: the list is kept in Redis for a
+  minute and the CDN for 30 seconds, however many people look.
 
 ## The pages
 
-- `index.html` home: the detector plate, the clock and the pot. `odds.html` your odds, `how.html` how
-  a draw works, `draws.html` every draw, `verify.html` re-run a draw (`/verify#<draw id>`), `faq.html`.
-  Vercel and GitHub Pages both serve them without the `.html` (`/odds`, `/verify`).
+- `index.html` home: the holders' wavefunction, the clock and the pot. `holders.html` every wallet in
+  the next draw right now with its odds (from `/api/holders`), `odds.html` your odds, `how.html` how a
+  draw works, `draws.html` every draw, `verify.html` re-run a draw (`/verify#<draw id>`). Vercel and
+  GitHub Pages both serve them without the `.html` (`/holders`, `/verify`). There is no FAQ page any
+  more: if `faq.html` is still in your repository, delete it.
+- Moving between pages doesn't reload: `app.js` fetches the next page (usually already, on hover),
+  swaps its content in and starts its parts. A direct visit, the back button and a refresh work as
+  before; if anything goes wrong it falls back to a normal load.
 - They share `style.css` and `app.js`; each part of `app.js` only runs on the page that has it. The
-  pages load them as `style.css?v=6` and `app.js?v=6`: when either file changes, raise that number in
+  pages load them as `style.css?v=7` and `app.js?v=7`: when either file changes, raise that number in
   every page, so no browser pairs a new page with an old saved script.
+- The quantum is drawn, not claimed: the home page's wave is the holders' odds as a wavefunction
+  (its height over a holder is the amplitude, its square the share of the tickets) and it collapses
+  onto each winner; `how` draws a draw as a quantum circuit; `holders` writes the list as a state
+  vector. The randomness is drand's, and the site says so.
 - `brand/`: the logo (`collapse-logo.svg`, `collapse-logo-ink.svg` for light backgrounds), the mark,
   the favicons, `icon-1000.png` (the token image), `icon-400.png` and `x-banner.png` (X profile),
   and `og.png`, the picture shown when someone shares the link.

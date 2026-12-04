@@ -61,8 +61,7 @@ a.ket:hover{color:var(--silver)}
 /* ---------- hero: the detector plate ---------- */
 .hero{position:relative;min-height:min(100vh,940px);min-height:min(100svh,940px);display:flex;flex-direction:column;justify-content:center;overflow:hidden;isolation:isolate;background:radial-gradient(85% 70% at 60% 32%,#1C1539 0%,#120E27 40%,var(--void) 78%)}
 .hero .cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-#plate{z-index:-4}
-#plateFx{z-index:-3;pointer-events:none}
+#wave{z-index:-1}
 .hero::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;opacity:.09;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E")}
 .hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(11,9,22,.55) 0%,rgba(11,9,22,0) 16%,rgba(11,9,22,0) 66%,rgba(11,9,22,.85) 92%,var(--void) 100%),radial-gradient(46% 40% at 26% 62%,rgba(11,9,22,.7),rgba(11,9,22,0) 72%)}
 .hero-in{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:36px 56px;padding:128px 0 118px}
@@ -246,17 +245,6 @@ a.ket:hover{color:var(--silver)}
 .cta p{margin:0;max-width:48ch;font-size:18px;color:var(--haze);text-wrap:balance}
 .cta .btn{height:54px;padding:0 28px;font-size:15px}
 
-/* questions */
-.faq{display:grid;grid-template-columns:1fr 1fr;gap:0 56px}
-.faq details{border-top:1px solid var(--line)}
-.faq summary{list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:18px;padding:24px 0;cursor:pointer;font:400 25px/1.2 var(--serif)}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";font:400 24px/1 var(--math);color:var(--laser2);transition:transform .3s}
-.faq details[open] summary::after{transform:rotate(45deg)}
-.faq summary:hover{color:#fff}
-.faq p{margin:0 0 26px;color:var(--haze);max-width:52ch}
-.faq p a{color:var(--silver)}
-
 /* footer */
 .foot{position:relative;overflow:hidden;padding-top:72px;border-top:1px solid var(--line)}
 .f-row{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:28px}
@@ -394,4 +382,147 @@ details summary{cursor:pointer}
 @media (max-width:1000px){.go{grid-template-columns:repeat(2,minmax(0,1fr))}.go a:nth-child(3){border-left:0;padding-left:0}.go a:nth-child(n+3){border-top:1px solid var(--line)}}
 @media (max-width:860px){.menu{display:block}.readout #mcBlock{grid-column:1 / -1;justify-self:stretch;text-align:left;padding-top:20px;border-top:1px solid var(--line)}}
 @media (max-width:640px){.go{grid-template-columns:1fr}.go a,.go a:nth-child(3){border-left:0;padding:30px 0}.go a + a{border-top:1px solid var(--line)}}
+'''
 
+/* ---------- the quantum layer ---------- */
+
+/* hero: the holders' wavefunction runs in its own band under the words */
+.hero::before{z-index:-3}
+.hero::after{z-index:-2;background:linear-gradient(180deg,rgba(11,9,22,.55) 0%,rgba(11,9,22,0) 16%,rgba(11,9,22,0) 70%,rgba(11,9,22,.6) 94%,var(--void) 100%)}
+.hero-in{padding:116px 0 88px}
+.band{grid-column:1 / -1;position:relative;height:clamp(140px,19vh,190px);margin-top:4px}
+.bl{position:absolute;left:0;font:italic 400 15px/1 var(--serif);color:var(--haze);white-space:nowrap;pointer-events:none}
+.bl .m{font-style:normal;font-size:18px;color:var(--laser2);margin-right:.12em}
+.bl.a{top:calc(50% - 36px)}
+.bl.b{top:calc(50% + 18px)}
+.plate-mark{z-index:4}
+.plate-mark b{text-shadow:0 0 18px rgba(243,197,110,.45)}
+
+/* the wordmark in superposition: two faint copies collapse into it as the page opens, and drift
+   apart again while a draw is being measured */
+.word .qs{position:relative;display:inline-block}
+.word .qw{display:inline-block}
+.word .qg{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;opacity:0;mix-blend-mode:screen}
+.word .qg.a{color:#8E6CFF}
+.word .qg.b{color:#FFD98C}
+@keyframes qga{0%{opacity:.85;transform:translate(-.22em,.02em);filter:blur(3px)}55%{opacity:.45;transform:translate(.04em,0);filter:blur(1px)}100%{opacity:0;transform:none;filter:none}}
+@keyframes qgb{0%{opacity:.7;transform:translate(.24em,-.03em);filter:blur(3px)}55%{opacity:.4;transform:translate(-.05em,0);filter:blur(1px)}100%{opacity:0;transform:none;filter:none}}
+@keyframes qwin{0%{opacity:.3;filter:blur(5px)}100%{opacity:1;filter:none}}
+.word .qg.a{animation:qga 1.6s cubic-bezier(.22,.8,.2,1) .15s backwards}
+.word .qg.b{animation:qgb 1.6s cubic-bezier(.22,.8,.2,1) .15s backwards}
+.word .qw{animation:qwin 1.3s cubic-bezier(.22,.8,.2,1) .15s backwards}
+@keyframes qda{0%,100%{transform:translate(-.1em,0)}50%{transform:translate(.05em,.01em)}}
+@keyframes qdb{0%,100%{transform:translate(.09em,0)}50%{transform:translate(-.06em,-.01em)}}
+.word .qg,.word .qw{transition:opacity .5s,filter .5s}
+.word.sup .qg{opacity:.5;filter:blur(1.5px)}
+.word.sup .qg.a{animation:qda 2.6s ease-in-out infinite}
+.word.sup .qg.b{animation:qdb 3.2s ease-in-out infinite}
+.word.sup .qw{opacity:.82;filter:blur(.6px)}
+
+/* every page's heading arrives the same way: out of two, into one */
+@keyframes qcol{0%{text-shadow:-.24em 0 .04em rgba(142,108,255,.75),.22em 0 .04em rgba(243,197,110,.55);color:rgba(238,234,247,.28)}100%{text-shadow:0 0 0 rgba(142,108,255,0),0 0 0 rgba(243,197,110,0);color:var(--silver)}}
+.page .sh h1{animation:qcol 1.2s cubic-bezier(.22,.8,.2,1) .05s backwards}
+
+/* how: the draw as a quantum circuit, across the page above the steps */
+.circ-row{margin-bottom:clamp(48px,6vw,80px)}
+.circ{display:block;width:100%;height:auto}
+.circ .w{fill:none;stroke:rgba(226,218,255,.36);stroke-width:1.4}
+.circ .w2{fill:none;stroke:rgba(226,218,255,.36);stroke-width:1.2}
+.circ .ctl{fill:rgba(226,218,255,.75)}
+.circ .gate{cursor:pointer}
+.circ .gate rect{fill:#120E25;stroke:rgba(226,218,255,.3);stroke-width:1.2;transition:stroke .3s,fill .3s}
+.circ .gate text{font:italic 400 24px var(--serif);fill:var(--haze);text-anchor:middle;transition:fill .3s}
+.circ .gate text.mono{font:400 17px var(--mono)}
+.circ .meter{fill:none;stroke:var(--haze);stroke-width:1.8;stroke-linecap:round;transition:stroke .3s}
+.circ .gate:hover rect{stroke:rgba(226,218,255,.6)}
+.circ .gate.on rect{stroke:var(--laser2);fill:#1D1642;filter:drop-shadow(0 0 10px rgba(142,108,255,.6))}
+.circ .gate.on text{fill:var(--silver)}
+.circ .gate.meas.on rect{stroke:var(--gold);filter:drop-shadow(0 0 12px rgba(243,197,110,.55))}
+.circ .gate.meas.on .meter{stroke:var(--gold)}
+.circ .wl{font:italic 400 24px var(--serif);fill:var(--haze)}
+.circ .wl .m{font-style:normal;fill:var(--laser2)}
+.circ .wl.s{font-size:18px}
+.circ .wl.out{font:400 16px var(--mono);fill:var(--silver)}
+.circ .wl.out .m{fill:var(--gold);font-size:19px}
+.circ-cap{margin:18px 0 0;font-size:14px;color:var(--haze);max-width:72ch}
+
+/* home: the five ways in, each with its drawing */
+.go{grid-template-columns:repeat(5,minmax(0,1fr))}
+.go a{padding:40px 22px 46px}
+.go a:first-child{padding-left:0}
+.gi{display:block;width:46px;height:46px;margin-bottom:8px}
+.gi svg{display:block;width:100%;height:100%;fill:none;stroke:var(--laser2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible;transition:stroke .25s}
+.gi svg .g{stroke:var(--gold)}
+.gi svg .gd{fill:var(--gold);stroke:none}
+.go a:hover .gi svg{stroke:var(--silver)}
+.go b{font-size:30px}
+@media (max-width:1000px){.go{grid-template-columns:repeat(2,minmax(0,1fr))}.go a:nth-child(odd){border-left:0;padding-left:0}.go a:nth-child(n+3){border-top:1px solid var(--line)}}
+
+/* odds: the Born rule over the number */
+.born{float:right;font:italic 400 16px/1 var(--serif);color:var(--laser2)}
+.born .m{font-style:normal}
+.r-all{margin:16px 0 0;font-size:14.5px}
+.r-all a{color:var(--silver);text-decoration-color:var(--laser2);text-underline-offset:5px}
+
+/* holders: the state they are in until the next measurement */
+.state{font:400 clamp(26px,3.4vw,48px)/1.35 var(--serif);color:var(--silver);margin:0}
+.state .tm{white-space:nowrap}
+.state .m{color:var(--laser2)}
+.state .op{font-family:var(--math);color:var(--haze);padding:0 .08em}
+.state .a{color:var(--gold);font-variant-numeric:tabular-nums}
+.state .w{font:400 .6em var(--mono);letter-spacing:-.01em}
+.state-n{margin:20px 0 0;font-size:15.5px;color:var(--haze);max-width:62ch}
+.state-n .m{color:var(--laser2)}
+.h-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:52px 0 0;border-block:1px solid var(--line)}
+.h-stats div{padding:20px 20px 18px 0}
+.h-stats div + div{padding-left:22px;border-left:1px solid var(--line)}
+.h-stats dt{font-size:12.5px;color:var(--haze)}
+.h-stats dd{margin:6px 0 0;font:400 30px/1.15 var(--serif);font-variant-numeric:tabular-nums}
+.h-meta{margin:16px 0 0;font-size:13.5px;color:var(--haze);min-height:1.5em}
+.h-meta a{color:inherit;text-underline-offset:4px}
+#hSpec{margin-top:56px}
+#hSpec .spec-h{margin-bottom:18px}
+.h-find{margin:64px 0 0;max-width:560px}
+.h-found{margin:12px 0 0;font-size:15px;line-height:1.5;color:var(--silver);min-height:1.5em}
+#hList{margin-top:30px}
+#hList .empty{padding-top:8px}
+.tbl .n{color:var(--dim);width:3.2em}
+.tbl .kt{white-space:nowrap}
+.tbl .kt .m{color:var(--laser2);font-size:1.08em}
+.tbl .kt a{text-decoration:none}
+.tbl .kt a:hover .w{text-decoration:underline;text-decoration-color:var(--laser2);text-underline-offset:4px}
+.tbl small.sub{display:block;font-size:12px;color:var(--haze);margin-top:3px}
+.pc{min-width:8.5em}
+.pb{display:block;height:2px;margin:7px 0 0 auto;width:var(--w,0%);max-width:100%;background:linear-gradient(90deg,rgba(142,108,255,.35),var(--laser2))}
+.tbl tr.me{background:rgba(243,197,110,.08)}
+.tbl tr.me .kt .w{color:var(--gold)}
+.h-more{margin:26px 0 0}
+.h-out{margin:30px 0 0;font-size:13.5px;line-height:1.55;color:var(--haze);max-width:72ch}
+
+/* draws: winners written as the state each draw collapsed to */
+.tbl .kt.won .m{color:var(--gold)}
+
+/* moving between pages: the old one decoheres, the new one comes into focus */
+.top{view-transition-name:site-top}
+::view-transition-old(root){animation:decohere .2s ease-in both}
+::view-transition-new(root){animation:recohere .45s cubic-bezier(.2,.7,.2,1) both}
+@keyframes decohere{to{opacity:0;filter:blur(10px)}}
+@keyframes recohere{from{opacity:0;filter:blur(12px)}}
+main:focus{outline:none}
+
+@media (max-width:860px){
+  .band{order:1;height:132px;margin:2px 0 6px}
+  .readout{order:2}
+  .bl{font-size:13px}
+  .bl .m{font-size:15px}
+  .h-stats{grid-template-columns:1fr 1fr}
+  .h-stats div:nth-child(3){padding-left:0;border-left:0}
+  .h-stats div:nth-child(n+3){border-top:1px solid var(--line)}
+  .h-stats dd{font-size:25px}
+  .born{float:none;display:block;margin-top:8px}
+  .circ-row{overflow-x:auto;padding-bottom:6px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  .circ{min-width:540px}
+}
+@media (prefers-reduced-motion:reduce){
+  .word .qg,.word .qw,.page .sh h1,.word.sup .qg{animation:none}
+}

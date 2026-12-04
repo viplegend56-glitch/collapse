@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/style.css?v=7">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -26,19 +26,38 @@
   <div class="wrap">
     <a class="brand" href="/"><b>Collapse</b></a>
     <nav class="nav" aria-label="Site">
-      <a class="nl" href="/odds">Odds</a><a class="nl" href="/how" aria-current="page">How it works</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/verify">Verify</a><a class="nl" href="/faq">FAQ</a>
+      <a class="nl" href="/holders">Holders</a><a class="nl" href="/odds">Odds</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/how" aria-current="page">How it works</a><a class="nl" href="/verify">Verify</a>
       <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
       <button class="btn ghost" type="button" id="caBtn" aria-disabled="true">CA soon</button>
-      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/">Home</a><a href="/odds">Odds</a><a href="/how" aria-current="page">How it works</a><a href="/draws">Draws</a><a href="/verify">Verify</a><a href="/faq">FAQ</a></div></details>
+      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/">Home</a><a href="/holders">Holders</a><a href="/odds">Odds</a><a href="/draws">Draws</a><a href="/how" aria-current="page">How it works</a><a href="/verify">Verify</a></div></details>
     </nav>
   </div>
+  <p class="sr" id="routeMsg" aria-live="polite"></p>
 </header>
-<main id="main" class="page">
+<main id="main" class="page" tabindex="-1">
   <section class="sec" aria-labelledby="howH">
     <div class="wrap">
       <header class="sh"><span class="ket" aria-hidden="true">how</span><h1 id="howH">Nobody picks.<em>Not even us.</em></h1></header>
+      <div class="circ-row in">
+        <svg class="circ" id="circ" viewBox="0 0 960 172" role="img" aria-label="The draw as a quantum circuit: the holders' state is sealed and fingerprinted, drand's roll controls the measurement, and the result is paid.">
+          <text class="wl" x="6" y="66"><tspan class="m">|𝜓⟩</tspan></text>
+          <text class="wl s" x="6" y="140">drand</text>
+          <path class="w" d="M66 58H120M210 58H270M400 58H580M74 134H430M520 134H615"/>
+          <path class="w2" d="M612 134V83M618 134V83M650 55.5H730M650 60.5H730M820 55.5H852M820 60.5H852"/>
+          <circle class="ctl" cx="615" cy="134" r="5.5"/>
+          <g class="gate" data-step="0"><rect x="120" y="33" width="90" height="50" rx="3"/><text x="165" y="65">seal</text></g>
+          <g class="gate" data-step="1"><rect x="270" y="33" width="130" height="50" rx="3"/><text class="mono" x="335" y="64">sha-256</text></g>
+          <g class="gate" data-step="2"><rect x="430" y="109" width="90" height="50" rx="3"/><text x="475" y="141">roll</text></g>
+          <g class="gate meas" data-step="3"><rect x="580" y="33" width="70" height="50" rx="3"/><path class="meter" d="M595 71a20 20 0 0 1 40 0M615 71l13-24"/></g>
+          <g class="gate" data-step="4"><rect x="730" y="33" width="90" height="50" rx="3"/><text x="775" y="65">pay</text></g>
+          <text class="wl out" x="860" y="63" id="circOut"><tspan class="m">|</tspan>winner<tspan class="m">⟩</tspan></text>
+        </svg>
+        <p class="circ-cap">The same five steps, drawn as a quantum circuit: the holders’ state goes in on the top wire, drand’s roll controls the measurement, and what it collapses to is paid.</p>
+      </div>
       <div class="how in">
-        <figure class="how-fig"><canvas id="howCv" role="img" aria-label="A measurement, step by step: the list is sealed, fingerprinted, a public random number arrives, one ticket is picked, the pot is paid."></canvas></figure>
+        <figure class="how-fig">
+          <canvas id="howCv" role="img" aria-label="A measurement, step by step: the list is sealed, fingerprinted, a public random number arrives, one ticket is picked, the pot is paid."></canvas>
+        </figure>
         <div>
           <ol class="steps" id="howSteps">
             <li data-step="0"><button type="button"><span class="n">1</span><span class="t">Seal</span><span class="d">At <span data-times>:00 and :30 UTC</span>, every wallet holding <span data-min>200K</span>+ is written into a list with its tickets.</span><span class="v" id="hv0"></span></button></li>
@@ -66,16 +85,16 @@
 <footer class="foot">
   <div class="wrap f-row">
     <nav class="f-links" aria-label="More">
+      <a href="/holders">Holders</a>
       <a href="/odds">Your odds</a>
-      <a href="/how">How it works</a>
       <a href="/draws">Draws</a>
+      <a href="/how">How it works</a>
       <a href="/verify">Verify a draw</a>
-      <a href="/faq">FAQ</a>
       <a id="fChart" href="#" target="_blank" rel="noopener" hidden>Chart</a>
       <a id="fX" href="#" target="_blank" rel="noopener" hidden>X</a>
       <a href="https://drand.love" target="_blank" rel="noopener">drand</a>
     </nav>
-    <p class="fine">Randomness: drand, the League of Entropy’s public beacon. Collapse is not affiliated with either. Quantum in name only.</p>
+    <p class="fine">Randomness: drand, the League of Entropy’s public beacon; Collapse is not affiliated with it. The quantum is the theme. The randomness comes from drand, not from a quantum device.</p>
   </div>
 </footer>
 <a class="pill" id="pill" href="/" aria-label="Home">
@@ -86,7 +105,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=6"></script>
-<script src="/app.js?v=6"></script>
+<script src="/pick.js?v=7"></script>
+<script src="/app.js?v=7"></script>
 </body>
 </html>

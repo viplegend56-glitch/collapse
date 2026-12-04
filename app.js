@@ -1,9 +1,9 @@
-/* Collapse: one script for every page. Reads /api/state and runs whatever the page has: the
-   detector plate that collapses onto each winner (home), the odds and hold-time curve (/odds), a
-   measurement step by step (/how), the record of draws (/draws), and the re-run of any draw in
-   the browser: the list's hash, the hold times, the drand round and its signature, the pick and
-   the payout (/verify). When the API isn't there the page says so and shows no numbers it
-   doesn't have. */
+/* Collapse: one script for every page. Reads /api/state (and /api/holders where holders are
+   listed) and runs whatever the page has: the holders' wavefunction that collapses onto each winner
+   (home), every wallet in the next draw with its odds (/holders), the odds and hold-time curve
+   (/odds), a measurement step by step (/how), the record of draws (/draws), and the re-run of any
+   draw in the browser (/verify). Links between the pages swap the page in place, so the site never
+   reloads. When the API isn't there the page says so and shows no numbers it doesn't have. */
 (() => {
   'use strict';
   const Pick = window.Pick;
@@ -23,8 +23,8 @@
   const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  const setHtml = (el, v) => { if (el && el.innerHTML !== v) el.innerHTML = v; };
   const byId = (id) => document.getElementById(id);
   const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
   const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -84,6 +84,13 @@
   const holderLine = (h, total) => short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h).toFixed(1) + '×   ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
   const heldDays = (h, r) => (h.amount > 0n && r ? (Number((h.weight * 1000n) / h.amount) / 1000) * r.every / 1440 : 0);
   const ketHtml = (s) => '<span class="m">|</span>' + esc(s) + '<span class="m">⟩</span>';
+  const kh = (a) => '<span class="m">|</span><span class="w">' + esc(short(a)) + '</span><span class="m">⟩</span>';
+  const pct = (p) => (p >= 0.995 ? '99%+' : p >= 0.1 ? (100 * p).toFixed(1) + '%' : p >= 0.001 ? (100 * p).toFixed(2) + '%' : p > 0 ? +(100 * p).toPrecision(2) + '%' : '0%');
+  const perDraws = () => 1440 / everyMin();
+  const daily = (p) => 1 - Math.pow(1 - p, perDraws());
+  const heldWords = (d) => (d < 1 / 48 ? 'just in' : d < 1 ? Math.max(1, Math.round(d * 24)) + ' h' : +d.toFixed(1) + (d >= 1.95 ? ' days' : ' day'));
+  const plural = (n, one, many) => fmt(n) + ' ' + (n === 1 ? one : many);
+  const andList = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
   // the live price (DexScreener, through /api/state): shown, never used for entry or odds
   const price = () => (S && S.price && S.price.usd > 0 ? S.price : null);
   const money = (v) => (v >= 1e9 ? '$' + +(v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? '$' + +(v / 1e6).toFixed(2) + 'M' : v >= 1e4 ? '$' + +(v / 1e3).toFixed(1) + 'K'
@@ -92,178 +99,252 @@
   const sellWords = (rule) => (rule === 'reset' ? 'Sell any amount and the hold time on what you keep starts over.' : rule === 'none' ? 'Sell and the tokens you sell take their tickets with them; what you keep keeps its age.'
     : 'Sell any amount and the hold time on what you keep is cut in half.');
 
-  // ---- the detector plate. Each dot is one random ticket from the current list, so dots pile up
-  // where the odds are. Holders are laid out as interference fringes: the biggest in the bright
-  // central band, the rest spread outwards. A draw collapses the plate to the winner's line.
-  const plate = !$('#plate') ? { setData() {}, collapseTo() {}, release() {}, kick() {}, relayout() {}, setMeasuring() {}, id: null } : (() => {
-    const hero = $('#top'), cv = $('#plate'), fx = $('#plateFx'), tip = $('#plateTip'), mark = $('#plateMark');
-    const g = cv.getContext('2d'), gx = fx.getContext('2d');
-    let Y0 = 0.3;   // the beam's height on the plate: halfway between the header and the words, set in size()
-    let W = 0, H = 0, dpr = 1, seen = true, running = false, prev = 0, fadeAcc = 0, build = 0, measuring = false;
-    let slots = null, cum = null, total = 0, byX = null, list = null, listId = null;
-    let c = 0, target = 0, winX = 0.5, want = null, ring = -1, hover = null;
-    const fresh = [];
-    // before there is a list: the textbook double slit, cos² fringes inside a sinc² envelope
-    const SYN = (() => {
-      const n = 2048, cdf = new Float64Array(n);
-      let s = 0;
-      for (let i = 0; i < n; i++) {
-        const u = (i + 0.5) / n - 0.5, a = (Math.PI * u) / 0.47, env = a ? (Math.sin(a) / a) ** 2 : 1;
-        s += 0.02 + env * Math.cos((Math.PI * u) / 0.084) ** 2;
-        cdf[i] = s;
+  // ---- the live list: every wallet in the next draw right now, from /api/holders (the server
+  // reads Solana at most once a minute). Tickets are worked out here with pick.js.
+  let LIVE = null, liveSt = 'wait', liveWhy = '', liveBusy = false, liveAt = 0;
+  function parseLive(j) {
+    const r = j.rule || null;
+    const rows = (j.holders || []).map(([owner, a, w], i) => {
+      const amount = BigInt(a), weight = BigInt(w);
+      return { owner, amount, weight, tickets: Pick.ticketsFor(amount, weight, r), rank: i + 1 };
+    });
+    return Object.assign({}, j, { rows, total: rows.reduce((s, h) => s + h.tickets, 0n), byOwner: new Map(rows.map((h) => [h.owner, h])) });
+  }
+  async function refreshLive() {
+    if (liveBusy) return;
+    liveBusy = true;
+    liveAt = Date.now();
+    try {
+      const r = await fetch('/api/holders', { cache: 'no-store' });
+      if (r.status === 404) { LIVE = null; liveSt = 'missing'; }
+      else {
+        const j = await r.json().catch(() => null);
+        if (j && j.live) { LIVE = parseLive(j); liveSt = 'ok'; }
+        else if (j && (j.reason === 'no_mint' || j.reason === 'no_helius')) { LIVE = null; liveSt = 'off'; liveWhy = j.reason; }
+        else liveSt = LIVE ? 'ok' : 'down';   // keep showing the copy we have
       }
-      for (let i = 0; i < n; i++) cdf[i] /= s;
-      return cdf;
-    })();
-    function sprite(rgb) {
-      const s = document.createElement('canvas');
-      s.width = s.height = 64;
-      const k = s.getContext('2d'), gr = k.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(' + rgb + ',1)'); gr.addColorStop(0.16, 'rgba(' + rgb + ',.6)'); gr.addColorStop(0.45, 'rgba(' + rgb + ',.12)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
-      k.fillStyle = gr; k.fillRect(0, 0, 64, 64);
-      return s;
-    }
-    const sprV = sprite('206,192,255'), sprG = sprite('255,214,140');
+    } catch (_) { liveSt = LIVE ? 'ok' : 'down'; }
+    finally { liveBusy = false; }
+    hp.render();
+    odds.update();
+    feedWave();
+  }
+
+  // ---- the hero: every holder on one wavefunction. Holders sit along the axis like the fringes of
+  // the double slit, the biggest in the middle; the wave's height over a holder is its amplitude,
+  // and the square of that is the holder's share of the tickets (|psi|², drawn under the axis,
+  // where the detections land). A draw collapses the wave onto the winner. Before there is a list
+  // it shows the textbook double-slit wave, and no numbers.
+  const NOWAVE = { setData() {}, collapseTo() {}, release() {}, kick() {}, relayout() {}, setMeasuring() {}, stop() {}, id: null };
+  function makeWave() {
+    const hero = byId('top'), cv = byId('wave'), band = byId('band'), tip = byId('plateTip'), mark = byId('plateMark');
+    const g = cv.getContext('2d'), TILT = 0.52, CT = Math.cos(TILT), ST = Math.sin(TILT);
+    let W = 0, H = 0, dpr = 1, Y = 0, AMP = 0, X0 = 0, X1 = 1, N = 0, lam = 80;
+    let xs = null, us = null, base = null, env = null, py = null, pz = null, pre = null, cdf = null, envC = NaN;
+    let gBack = null, gGlow = null, gCore = null, gDens = null;
+    let seen = true, running = false, dead = false, measuring = false, prevT = 0, spawnAcc = 0;
+    let slots = null, byX = null, list = null, listId = null, sig0 = 0.02;
+    let c = 0, target = 0, winU = 0.5, want = null, ring = -1, hover = null, foam = [];
+    const hits = [];
+    const SYN = (u) => { const v = u - 0.5, a = (Math.PI * v) / 0.47, e = a ? Math.sin(a) / a : 1; return Math.abs(e * Math.cos((Math.PI * v) / 0.084)) * Math.exp(-Math.pow(v / 0.5, 4)); };
 
     function setData(id, h) {
       if (!h || !h.holders.length || listId === id) return;
       listId = id; list = h;
-      const N = h.holders.length, T = h.total || 1n;
+      const n = h.holders.length, T = h.total || 1n;
       const hs = h.holders.map((x, i) => ({ i, t: Number((x.tickets * 1000000n) / T) / 1e6 })).sort((a, b) => b.t - a.t);
-      const nf = N >= 60 ? 11 : N >= 24 ? 9 : N >= 10 ? 7 : N >= 4 ? 5 : N >= 2 ? 3 : 1, m = (nf - 1) / 2;
+      const nf = n >= 60 ? 11 : n >= 24 ? 9 : n >= 10 ? 7 : n >= 4 ? 5 : n >= 2 ? 3 : 1, m = (nf - 1) / 2;
       const want_ = [], got = new Array(nf).fill(0), mem = Array.from({ length: nf }, () => []);
       let ws = 0;
       for (let k = 0; k < nf; k++) { const w = Math.cos((Math.PI * (k - m)) / (2 * m + 2)) ** 2; want_.push(w); ws += w; }
-      for (const x of hs) {   // biggest first, each into the band furthest below its share
+      for (const x of hs) {   // biggest first, each into the fringe furthest below its share
         let best = 0, bd = -Infinity;
         for (let k = 0; k < nf; k++) { const d = want_[k] / ws - got[k]; if (d > bd) { bd = d; best = k; } }
         got[best] += x.t; mem[best].push(x);
       }
       const sp = 0.92 / nf, hw = sp * 0.3;
-      slots = []; cum = new Float64Array(N); total = 0;
+      sig0 = sp * 0.2;
+      slots = [];
       for (let k = 0; k < nf; k++) {
-        const xc = 0.5 + (k - m) * sp, n = mem[k].length, sw = (2 * hw) / Math.max(1, n);
-        mem[k].forEach((x, j) => {   // inside a band: biggest in the middle, then out to each side
+        const xc = 0.5 + (k - m) * sp, cnt = mem[k].length, sw = (2 * hw) / Math.max(1, cnt);
+        mem[k].forEach((x, j) => {   // inside a fringe: biggest in the middle, then out to each side
           const o = j === 0 ? 0 : j % 2 ? Math.ceil(j / 2) : -j / 2;
           slots.push({ c: xc + o * sw, w: sw, t: x.t, h: h.holders[x.i] });
         });
       }
-      for (let j = 0; j < slots.length; j++) { total += slots[j].t; cum[j] = total; }
       byX = slots.slice().sort((a, b) => a.c - b.c);
+      rebase();
       if (want) { const w = want; want = null; target = 0; collapseTo(w.owner, w.info); }
-      rebuild(1500);
+      kick();
     }
-    function sampleX() {
-      if (!slots) {
+    function rebase() {   // the wave at rest, over every sample: sqrt of each holder's share, spread over its stretch
+      if (!N) return;
+      let mx = 0;
+      for (let i = 0; i < N; i++) {
+        const u = us[i];
+        let p = 0;
+        if (slots) {
+          for (const s of slots) { const d = (u - s.c) / Math.max(s.w * 0.5, sig0); if (d > -4 && d < 4) p += s.t * Math.exp(-0.5 * d * d); }
+        } else p = SYN(u) ** 2;
+        base[i] = p;
+        if (p > mx) mx = p;
+      }
+      for (let i = 0; i < N; i++) base[i] = mx > 0 ? Math.sqrt(base[i] / mx) : 0;
+      envC = NaN;
+    }
+    function hgrad(rgb, k) {   // a stroke that fades where the wave is flat
+      const gr = g.createLinearGradient(0, 0, W, 0), step = Math.max(1, Math.floor(N / 56));
+      for (let i = 0; i < N; i += step) gr.addColorStop(xs[i] / W, 'rgba(' + rgb + ',' + (k * Math.min(1, env[i] / 0.14)).toFixed(3) + ')');
+      return gr;
+    }
+    function shape() {   // the envelope now: the wave at rest folding into a spike on the winner as c goes to 1
+      if (c === envC) return;
+      envC = c;
+      let s = 0;
+      for (let i = 0; i < N; i++) {
+        const d = (us[i] - winU) / 0.0045;
+        env[i] = base[i] * (1 - c) + (c > 0 ? 1.32 * Math.exp(-0.5 * d * d) * c : 0);
+        s += env[i] * env[i];
+        cdf[i] = s;
+      }
+      for (let i = 0; i < N; i++) cdf[i] /= s || 1;
+      gBack = hgrad('188,169,255', 0.34); gGlow = hgrad('142,108,255', 0.3); gCore = hgrad('232,226,255', 0.95);
+    }
+    function strand(front) {
+      g.beginPath();
+      let pen = false;
+      for (let i = 0; i < N; i++) {
+        if ((pz[i] > 0) === front) {
+          if (pen) g.lineTo(xs[i], py[i]);
+          else { if (i) { g.moveTo(xs[i - 1], py[i - 1]); g.lineTo(xs[i], py[i]); } else g.moveTo(xs[i], py[i]); pen = true; }
+        } else pen = false;
+      }
+    }
+    function seedFoam() {   // virtual pairs: two specks part from one point and are gone again
+      let s = 1234567;
+      const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      foam = [];
+      const n = Math.round(clamp((W * H) / 9000, 30, 170));
+      for (let i = 0; i < n; i++) foam.push({ x: r() * W, y: r() * H, ph: r(), sp: 0.1 + r() * 0.22, ang: r() * Math.PI, d: 4 + r() * 10 });
+    }
+    function drawFoam(t) {
+      const lv = [[], [], []];
+      for (const f of foam) {
+        const life = (t * f.sp + f.ph) % 1, a = Math.pow(Math.sin(Math.PI * life), 3);
+        if (a < 0.08) continue;
+        const d = f.d * life, dx = Math.cos(f.ang) * d, dy = Math.sin(f.ang) * d;
+        lv[a > 0.66 ? 2 : a > 0.33 ? 1 : 0].push(f.x + dx, f.y + dy, f.x - dx, f.y - dy);
+      }
+      for (let k = 0; k < 3; k++) {
+        const L = lv[k];
+        if (!L.length) continue;
+        g.fillStyle = 'rgba(206,192,255,' + [0.16, 0.3, 0.48][k] + ')';
+        for (let i = 0; i < L.length; i += 2) g.fillRect(L[i] - 0.8, L[i + 1] - 0.8, 1.6, 1.6);
+      }
+    }
+    function detections(t, dt, D) {   // single particles landing where |psi|² is, like the double slit's screen
+      spawnAcc += dt * (measuring ? 0.08 : c > 0.5 ? 0.06 : 0.03);
+      while (spawnAcc >= 1) {
+        spawnAcc -= 1;
         const u = Math.random();
-        let lo = 0, hi = SYN.length - 1;
-        while (lo < hi) { const md = (lo + hi) >> 1; if (SYN[md] < u) lo = md + 1; else hi = md; }
-        return (lo + Math.random()) / SYN.length;
+        let lo = 0, hi = N - 1;
+        while (lo < hi) { const md = (lo + hi) >> 1; if (cdf[md] < u) lo = md + 1; else hi = md; }
+        hits.push({ x: xs[lo] + (Math.random() - 0.5) * 3, y: Y + 3 + Math.random() * D * env[lo] * env[lo], t });
       }
-      const u = Math.random() * total;
-      let lo = 0, hi = cum.length - 1;
-      while (lo < hi) { const md = (lo + hi) >> 1; if (cum[md] < u) lo = md + 1; else hi = md; }
-      const s = slots[lo];
-      return s.c + (Math.random() - 0.5) * s.w + gauss() * s.w * 0.3;
-    }
-    const sampleY = () => Y0 + gauss() * 0.2;   // off the plate is simply not drawn
-    function spawn(n, glow) {
-      const k = dpr, A = [], B = [], now = performance.now();
-      for (let i = 0; i < n; i++) {
-        const x = sampleX() * W, y = sampleY() * H;
-        (Math.random() < 0.22 ? B : A).push(x * k, y * k);
-        if (glow && Math.random() < glow) fresh.push({ x, y, t: now, s: Math.random() });
+      while (hits.length && (t - hits[0].t > 1.6 || hits.length > 400)) hits.shift();
+      const lv = [[], [], []];
+      for (const h of hits) { const a = 1 - (t - h.t) / 1.6; lv[a > 0.66 ? 2 : a > 0.33 ? 1 : 0].push(h.x, h.y); }
+      for (let k = 0; k < 3; k++) {
+        const L = lv[k];
+        if (!L.length) continue;
+        g.fillStyle = c > 0.5 ? 'rgba(255,226,170,' + [0.2, 0.45, 0.8][k] + ')' : 'rgba(228,221,255,' + [0.18, 0.4, 0.75][k] + ')';
+        for (let i = 0; i < L.length; i += 2) g.fillRect(L[i] - 0.7, L[i + 1] - 0.7, 1.5, 1.5);
       }
-      g.globalCompositeOperation = 'source-over';
-      g.fillStyle = 'rgba(228,221,255,.6)';
-      for (let i = 0; i < A.length; i += 2) g.fillRect(A[i], A[i + 1], 1.15 * k, 1.15 * k);
-      g.fillStyle = 'rgba(158,130,255,.9)';
-      for (let i = 0; i < B.length; i += 2) g.fillRect(B[i], B[i + 1], 1.7 * k, 1.7 * k);
     }
-    function fade(a) {
-      g.globalCompositeOperation = 'destination-out';
-      g.fillStyle = 'rgba(0,0,0,' + a + ')';
-      g.fillRect(0, 0, cv.width, cv.height);
-      g.globalCompositeOperation = 'source-over';
-    }
-    function paintFx(t) {
-      gx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      gx.clearRect(0, 0, W, H);
-      gx.globalCompositeOperation = 'lighter';
-      for (let i = fresh.length - 1; i >= 0; i--) {
-        const f = fresh[i], a = 1 - (t - f.t) / 650;
-        if (a <= 0 || c > 0.3) { fresh.splice(i, 1); continue; }
-        const s = 6 + 22 * a * (0.5 + f.s);
-        gx.globalAlpha = a * 0.75;
-        gx.drawImage(sprV, f.x - s / 2, f.y - s / 2, s, s);
+    function paint(now, dt) {
+      shape();
+      const t = now / 1000, k = (2 * Math.PI) / lam, om = measuring ? 7.5 : 2.4;
+      const br = 1 + 0.045 * Math.sin(t * 0.9) + (measuring ? 0.06 * Math.sin(t * 17) : 0), D = AMP * 0.58;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+      if (!still) drawFoam(t);
+      for (let i = 0; i < N; i++) {
+        const a = env[i] * AMP * br, th = xs[i] * k - t * om, re = a * Math.cos(th), im = a * Math.sin(th);
+        pre[i] = re; py[i] = Y - (re * CT - im * ST); pz[i] = re * ST + im * CT;
       }
-      gx.globalAlpha = 1;
+      // |psi|² under the axis
+      g.beginPath(); g.moveTo(xs[0], Y);
+      for (let i = 0; i < N; i++) g.lineTo(xs[i], Y + D * env[i] * env[i]);
+      g.lineTo(xs[N - 1], Y); g.closePath();
+      g.fillStyle = gDens; g.fill();
+      g.beginPath();
+      for (let i = 0; i < N; i++) { const y = Y + D * env[i] * env[i]; if (i) g.lineTo(xs[i], y); else g.moveTo(xs[i], y); }
+      g.strokeStyle = 'rgba(188,169,255,.22)'; g.lineWidth = 1; g.stroke();
+      if (!still) detections(t, dt, D);
+      // the wave: its back, the phasors from the axis (gold where the real part is up), its front
+      strand(false); g.strokeStyle = gBack; g.lineWidth = 1.1; g.stroke();
+      for (const up of [true, false]) {
+        g.beginPath();
+        for (let i = 1; i < N; i += 3) { if (env[i] < 0.03 || (pre[i] > 0) !== up) continue; g.moveTo(xs[i], Y); g.lineTo(xs[i], py[i]); }
+        g.strokeStyle = up ? 'rgba(243,197,110,.4)' : 'rgba(142,108,255,.5)'; g.lineWidth = 1; g.stroke();
+      }
+      strand(true);
+      g.strokeStyle = gGlow; g.lineWidth = 7; g.stroke();
+      g.strokeStyle = gCore; g.lineWidth = 2; g.stroke();
+      g.strokeStyle = 'rgba(226,218,255,.18)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(X0, Y); g.lineTo(X1, Y); g.stroke();
       if (hover && c < 0.05) {
-        const x = hover.c * W, w = Math.max(2, hover.w * W), gr = gx.createLinearGradient(0, 0, 0, H);
-        gr.addColorStop(0, 'rgba(188,169,255,0)'); gr.addColorStop(Y0, 'rgba(188,169,255,.32)'); gr.addColorStop(1, 'rgba(188,169,255,0)');
-        gx.fillStyle = gr; gx.fillRect(x - w / 2, 0, w, H);
+        const x = X0 + hover.c * (X1 - X0), w = Math.max(2, hover.w * (X1 - X0)), gr = g.createLinearGradient(0, Y - AMP * 1.5, 0, Y + D);
+        gr.addColorStop(0, 'rgba(188,169,255,0)'); gr.addColorStop(0.6, 'rgba(188,169,255,.34)'); gr.addColorStop(1, 'rgba(188,169,255,0)');
+        g.fillStyle = gr; g.fillRect(x - w / 2, Y - AMP * 1.5, w, AMP * 1.5 + D);
       }
-      if (c > 0.002) {
-        const x = winX * W, y = Y0 * H, bw = 90;
-        let gr = gx.createLinearGradient(x - bw, 0, x + bw, 0);
-        gr.addColorStop(0, 'rgba(243,197,110,0)'); gr.addColorStop(0.5, 'rgba(243,197,110,' + 0.2 * c + ')'); gr.addColorStop(1, 'rgba(243,197,110,0)');
-        gx.fillStyle = gr; gx.fillRect(x - bw, 0, 2 * bw, H);
-        gr = gx.createLinearGradient(0, 0, 0, H);
-        gr.addColorStop(0, 'rgba(255,226,170,0)'); gr.addColorStop(Y0, 'rgba(255,226,170,' + 0.95 * c + ')'); gr.addColorStop(1, 'rgba(255,226,170,0)');
-        gx.fillStyle = gr; gx.fillRect(x - 1, 0, 2, H);
-        const s = 160 * c;
-        gx.drawImage(sprG, x - s / 2, y - s / 2, s, s);
+      if (c > 0.002) {   // the measurement: a gold line up from the winner, and a flash on the axis
+        const x = X0 + winU * (X1 - X0), top = Math.max(0, Y - H * 0.8);
+        let gr = g.createLinearGradient(0, top, 0, Y);
+        gr.addColorStop(0, 'rgba(255,226,170,0)'); gr.addColorStop(1, 'rgba(255,226,170,' + 0.9 * c + ')');
+        g.fillStyle = gr; g.fillRect(x - 1, top, 2, Y - top);
+        gr = g.createLinearGradient(x - 120, 0, x + 120, 0);
+        gr.addColorStop(0, 'rgba(243,197,110,0)'); gr.addColorStop(0.5, 'rgba(243,197,110,' + 0.12 * c + ')'); gr.addColorStop(1, 'rgba(243,197,110,0)');
+        g.fillStyle = gr; g.fillRect(x - 120, top, 240, Y + D - top);
+        g.globalCompositeOperation = 'lighter';
+        const r = 24 + 64 * c, rg = g.createRadialGradient(x, Y, 0, x, Y, r);
+        rg.addColorStop(0, 'rgba(255,232,186,' + 0.9 * c + ')'); rg.addColorStop(0.22, 'rgba(243,197,110,' + 0.32 * c + ')'); rg.addColorStop(1, 'rgba(243,197,110,0)');
+        g.fillStyle = rg; g.fillRect(x - r, Y - r, 2 * r, 2 * r);
+        g.fillStyle = 'rgba(255,220,150,' + c + ')'; g.fillRect(x - 1, Y - AMP * 1.32 * c, 2, AMP * 1.32 * c);
+        g.globalCompositeOperation = 'source-over';
         if (ring >= 0) {
-          const a = (t - ring) / 1700;
-          if (a < 1) {
-            gx.globalCompositeOperation = 'source-over';
-            gx.strokeStyle = 'rgba(243,197,110,' + (1 - a) * 0.6 + ')'; gx.lineWidth = 1.2;
-            gx.beginPath(); gx.arc(x, y, 10 + ease(a) * Math.min(300, W * 0.3), 0, 2 * Math.PI); gx.stroke();
-          } else ring = -1;
+          const a = (now - ring) / 1700;
+          if (a < 1) { g.strokeStyle = 'rgba(243,197,110,' + (1 - a) * 0.6 + ')'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, Y, 10 + ease(a) * Math.min(300, W * 0.3), 0, 2 * Math.PI); g.stroke(); } else ring = -1;
         }
       }
-      gx.globalCompositeOperation = 'source-over';
       const on = c > 0.55 ? '1' : '0';
       if (mark.style.opacity !== on) mark.style.opacity = on;
     }
-    function frame(t) {
-      const dt = Math.min(60, t - prev || 16);
-      prev = t;
-      if (W && H) {
-        c += (target - c) * Math.min(1, dt / (target ? 200 : 450));
-        if (Math.abs(target - c) < 0.003) c = target;
-        if (target === 0) {   // superposition: keep landing dots (also while a collapse fades out)
-          const rate = build > 0 ? 6.5 : measuring ? 1.5 : 0.5;   // dots per ms, on a 1280 × 860 plate
-          build = Math.max(0, build - dt);
-          spawn(Math.round(rate * dt * (W * H) / 1100800), build > 0 ? 0 : 0.06);
-        }
-        fadeAcc += dt;
-        if (target === 1 && c > 0.05) { if (fadeAcc > 50) { fadeAcc = 0; fade(0.2); } }
-        else if (fadeAcc > 300) { fadeAcc = 0; fade(0.055); }
-        paintFx(t);
+    function frame(now) {
+      if (dead) { running = false; return; }
+      const dt = Math.min(60, now - prevT || 16);
+      prevT = now;
+      if (W && H && N) {
+        c += (target - c) * Math.min(1, dt / (target ? 240 : 520));
+        if (Math.abs(target - c) < 0.002) c = target;
+        paint(now, dt);
       }
       if (seen && !document.hidden) requestAnimationFrame(frame);
       else running = false;
     }
-    function paintStill() {
-      if (!W || !H) return;
-      g.clearRect(0, 0, cv.width, cv.height);
-      c = target;
-      if (c < 0.5) spawn(Math.round(9000 * (W * H) / 1100800), 0);
-      paintFx(performance.now());
-    }
+    function paintStill() { if (W && H && N) { c = target; paint(performance.now(), 16); } }
     function kick() {
+      if (dead) return;
       if (still) return paintStill();
-      if (!running) { running = true; prev = performance.now(); requestAnimationFrame(frame); }
+      if (!running) { running = true; prevT = performance.now(); requestAnimationFrame(frame); }
     }
-    function rebuild(ms) { build = Math.max(build, ms); kick(); }
-    function placeMark() {   // the label sits beside the line, on whichever side has room
-      const x = winX * W, left = x > W - 240;
-      mark.classList.toggle('l', left);
+    function placeMark() {   // the label sits by the spike, on whichever side has room
+      const x = X0 + winU * (X1 - X0);
+      mark.classList.toggle('l', x > W - 260);
       mark.style.left = x + 'px';
-      mark.style.top = Y0 * H + 'px';
-      $('#pmWin').textContent = want.info.won;
-      $('#pmWho').innerHTML = want.info.who;
+      mark.style.top = Y - AMP * 1.05 + 'px';
+      byId('pmWin').textContent = want.info.won;
+      byId('pmWho').innerHTML = want.info.who;
     }
     function collapseTo(owner, info) {
       if (want && want.owner === owner && target === 1) return;
@@ -271,28 +352,42 @@
       if (!slots) return;
       const s = slots.find((x) => x.h.owner === owner);
       if (!s) return;
-      winX = s.c; target = 1; ring = performance.now();
+      winU = s.c; envC = NaN; target = 1; ring = performance.now();
       placeMark(); hideTip(); kick();
     }
-    function release() { want = null; if (target !== 0) { target = 0; rebuild(1300); } }
-    function aim() {
-      const top = $('#psi').getBoundingClientRect().top - hero.getBoundingClientRect().top;
-      if (H) Y0 = clamp((96 + top) / 2 / H, 0.14, 0.4);
-    }
+    function release() { want = null; if (target !== 0) { target = 0; kick(); } }
+    let lastBox = '';
     function size() {
+      if (dead) return;
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = hero.clientWidth, h = hero.clientHeight;
-      aim();
-      if (w === W && h === H) return;
-      W = w; H = h; aim();
-      for (const k of [cv, fx]) { k.width = Math.round(W * dpr); k.height = Math.round(H * dpr); }
+      const hr = hero.getBoundingClientRect(), b = band.getBoundingClientRect(), w = hero.clientWidth, h = hero.clientHeight;
+      const box = [w, h, dpr, b.left - hr.left, b.right - hr.left, b.top - hr.top, b.height].map((v) => Math.round(v)).join(',');
+      if (box === lastBox) return;
+      lastBox = box;
+      if (w !== W || h !== H || !N) {
+        W = w; H = h;
+        N = Math.round(clamp(W / 2.6, 160, 640));
+        xs = new Float32Array(N); us = new Float32Array(N); base = new Float32Array(N); env = new Float32Array(N);
+        py = new Float32Array(N); pz = new Float32Array(N); pre = new Float32Array(N); cdf = new Float32Array(N);
+        for (let i = 0; i < N; i++) xs[i] = (i * W) / (N - 1);
+        seedFoam();
+      }
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      lam = clamp(W / 15, 56, 104);
+      X0 = b.left - hr.left; X1 = b.right - hr.left; Y = b.top - hr.top + b.height / 2; AMP = b.height * 0.42;
+      for (let i = 0; i < N; i++) us[i] = (xs[i] - X0) / Math.max(1, X1 - X0);
+      gDens = g.createLinearGradient(0, Y, 0, Y + AMP * 0.58);
+      gDens.addColorStop(0, 'rgba(142,108,255,.2)'); gDens.addColorStop(1, 'rgba(142,108,255,0)');
+      rebase();
       if (want && target) placeMark();
-      rebuild(1600);
+      if (still) paintStill(); else kick();
     }
     function hideTip() { tip.hidden = true; if (hover) { hover = null; kick(); } }
     hero.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse' || !byX || c > 0.05 || e.target.closest('a,button,h1,p')) return hideTip();
-      const r = hero.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+      if (e.pointerType !== 'mouse' || !byX || c > 0.05 || e.target.closest('a,button')) return hideTip();
+      const r = hero.getBoundingClientRect(), y = e.clientY - r.top;
+      if (Math.abs(y - Y) > AMP * 1.5) return hideTip();
+      const f = (e.clientX - r.left - X0) / (X1 - X0);
       let lo = 0, hi = byX.length - 1;
       while (lo < hi) { const md = (lo + hi) >> 1; if (byX[md].c < f) lo = md + 1; else hi = md; }
       let best = null;
@@ -301,37 +396,47 @@
       if (hover !== best) { hover = best; kick(); }
       tip.hidden = false;
       tip.style.left = clamp(e.clientX - r.left, 170, r.width - 170) + 'px';
-      tip.style.top = e.clientY - r.top + 'px';
+      tip.style.top = y + 'px';
       tip.textContent = holderLine(best.h, list.total);
     });
     hero.addEventListener('pointerleave', hideTip);
-    new ResizeObserver(size).observe(hero);
-    new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) kick(); }).observe(hero);
-    document.addEventListener('visibilitychange', kick);
-    return { setData, collapseTo, release, kick, relayout: () => { aim(); if (want && target) placeMark(); }, setMeasuring: (on) => { measuring = on; }, get id() { return listId; } };
-  })();
+    const ro = new ResizeObserver(size);
+    ro.observe(hero); ro.observe(band);
+    const io = new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) kick(); });
+    io.observe(hero);
+    const onVis = () => kick();
+    document.addEventListener('visibilitychange', onVis);
+    size();
+    return {
+      setData, collapseTo, release, kick, relayout: size, setMeasuring: (on) => { measuring = on; },
+      stop() { dead = true; ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', onVis); },
+      get id() { return listId; },
+    };
+  }
 
   // ---- the hero's words, the clock and the pill
   let showLastUntil = 0, prevLastId = null, intro = null;
   const heroInfo = (d) => ({ won: d.prizeLamports ? '+' + sol(d.prizeLamports) + ' SOL' : 'Collapsed', who: ketHtml(short(d.winners[0].owner)) });
   function syncHero() {
-    const now = Date.now(), last = lastDrawn(), newest = drawsList()[0], psi = $('#psi');
+    const now = Date.now(), last = lastDrawn(), newest = drawsList()[0], psi = byId('psi');
     if (!psi) return;
-    let txt, tone = '';
+    let txt, tone = '', sup = false;
     if (!S) { txt = net === 'down' ? 'Live data is offline right now. Retrying.' : net === 'missing' ? 'Waiting for launch' : 'Reading the wave…'; tone = 'idle'; plate.release(); }
     else if (!live()) { txt = 'Waiting for launch'; tone = 'idle'; plate.release(); }
     else if (newest && newest.status === 'committed' && now - at(newest) < everyMs()) {
-      txt = 'Measuring. The roll lands 30 seconds after the lock.'; plate.setMeasuring(true); plate.release();
+      txt = 'Measuring. The roll lands 30 seconds after the lock.'; sup = true; plate.setMeasuring(true); plate.release();
     } else if (last && (still || now < showLastUntil || (intro && now >= intro.from && now < intro.until))) {
       plate.setMeasuring(false); plate.collapseTo(last.winners[0].owner, heroInfo(last));
       txt = (now - (last.drawnAt || 0) < 180000 ? 'Collapsed to ' : 'Last collapse, ' + hhmm(at(last)) + ' UTC: ') + short(last.winners[0].owner); tone = 'gold';
     } else {
       plate.setMeasuring(false); plate.release();
-      txt = newest ? fmt(newest.holders) + ' holders in superposition' : 'No measurement yet';
+      txt = newest ? fmt(newest.holders) + ' holders in superposition' : LIVE && LIVE.rows.length ? fmt(LIVE.rows.length) + ' holders in superposition' : 'No measurement yet';
     }
-    setText($('#psiTxt'), txt);
+    setText(byId('psiTxt'), txt);
     psi.classList.toggle('gold', tone === 'gold');
     psi.classList.toggle('idle', tone === 'idle');
+    const h1 = byId('h1');
+    if (h1) h1.classList.toggle('sup', sup && !still);
   }
 
   let lastSlot = 0, burstTimer = null;
@@ -344,7 +449,7 @@
       setText(byId('clkLbl'), on || wait ? 'Next collapse' : 'First collapse');
       setText(clock, on ? txt : word);
       clock.classList.toggle('words', !on && !wait);
-      setText(byId('clkAt'), on ? 'at ' + hhmm(start + ev) + ' UTC' : wait ? '\u00a0' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
+      setText(byId('clkAt'), on ? 'at ' + hhmm(start + ev) + ' UTC' : wait ? ' ' : off ? 'retrying' : 'then ' + everyWords().toLowerCase());
       byId('rlFill').style.width = f * 100 + '%';
       byId('rlMark').style.left = f * 100 + '%';
       byId('rlMark').hidden = !on;
@@ -369,8 +474,7 @@
     if (el) {
       setText(byId('potLbl'), p != null ? 'Pot' : 'Prize');
       el.classList.toggle('words', p == null);
-      const v = p != null ? esc(p) + '<small>SOL</small>' : esc(cap1(shareTxt()));
-      if (el.innerHTML !== v) el.innerHTML = v;
+      setHtml(el, p != null ? esc(p) + '<small>SOL</small>' : esc(cap1(shareTxt())));
       setText(byId('potSub'), p != null ? (cfg().prizePercent >= 100 ? 'goes to one holder' : shareTxt() + ' goes to one holder') : 'fills from creator fees');
     }
     if (byId('pPot')) {
@@ -379,7 +483,6 @@
       byId('pPot').classList.toggle('words', p == null);
     }
   }
-
   function renderPrice() {
     const b = byId('mcBlock');
     if (!b) return;
@@ -398,7 +501,7 @@
     const rules = [
       'tickets ' + op('=') + ' tokens ' + op('×') + ' hold bonus',
       'hold bonus ' + op('=') + ' 1' + op('×') + ' + ' + perDay() + op('×') + ' a day, up to ' + holdMax() + op('×'),
-      '<span class="m">P</span>(you) ' + op('=') + ' your tickets ' + op('÷') + ' all tickets',
+      '<span class="m">P</span>(you) ' + op('=') + ' <span class="m">|⟨</span>you<span class="m">|𝜓⟩|²</span> ' + op('=') + ' your tickets ' + op('÷') + ' all tickets',
       'one collapse, ' + everyWords().toLowerCase(),
       cfg().sellRule === 'reset' ? 'sell any amount: hold time starts over' : cfg().sellRule === 'none' ? 'sell: those tokens take their tickets' : 'sell any amount: hold time halves',
       shareTxt() + ' to one wallet',
@@ -411,10 +514,11 @@
     const html = items.map((x) => '<span class="mi">' + x + '</span><span class="ms" aria-hidden="true">𝜓</span>').join('');
     if (html === marqHtml) return;
     marqHtml = html;
-    $('#marq').innerHTML = '<div class="mq">' + html + '</div><div class="mq" aria-hidden="true">' + html + '</div>';
+    byId('marq').innerHTML = '<div class="mq">' + html + '</div><div class="mq" aria-hidden="true">' + html + '</div>';
   }
 
-  // ---- odds: an amount, a time held on the curve, and the chance against the latest list
+  // ---- odds: an amount, a time held on the curve, and the chance against everyone in the next
+  // draw right now (or, without the live list, the latest sealed one)
   const human = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60000)) + ' min' : ms < 2 * 864e5 ? +(ms / 3600e3).toFixed(1) + ' h' : ms < 120 * 864e5 ? +(ms / 864e5).toFixed(1) + ' days' : Math.round(ms / (30 * 864e5)) + ' months');
   function parseAmount(v) {
     const m = /^([\d,._\s]+)\s*([kmb])?$/i.exec(v.trim());
@@ -422,8 +526,9 @@
     const n = Number(m[1].replace(/[,_\s]/g, '')) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1);
     return isFinite(n) && n > 0 ? n : null;
   }
-  const odds = !$('#oddsIn') ? { update() {} } : (() => {
-    const inp = $('#oddsIn'), rng = $('#oddsRange'), svg = $('#holdSvg'), curve = $('#curve');
+  const NOODDS = { update() {} };
+  function makeOdds() {
+    const inp = byId('oddsIn'), rng = byId('oddsRange'), svg = byId('holdSvg'), curve = byId('curve');
     const X0 = 50, X1 = 590, YT = 26, YB = 180;   // the plot inside the 600 × 230 viewBox
     let days = 2, mineD = null, mineM = null, dragging = false, run = 0;
     const endD = () => capDays() * 1.35;
@@ -460,24 +565,32 @@
       svg.setAttribute('aria-valuemax', String(+endD().toFixed(2)));
       svg.setAttribute('aria-valuenow', String(+d.toFixed(2)));
       svg.setAttribute('aria-valuetext', daysLbl(d) + ', ' + m.toFixed(1) + ' times');
-      setText($('#holdVal'), daysLbl(d) + ', ' + m.toFixed(1) + '×');
+      setText(byId('holdVal'), daysLbl(d) + ', ' + m.toFixed(1) + '×');
     }
     function readout(p) {
-      const big = $('#oddsBig');
-      if (p == null || !(p > 0)) { big.textContent = '—'; big.classList.add('dim'); setText($('#oddsDay'), '—'); setText($('#oddsWait'), '—'); return; }
-      const daily = 1 - Math.pow(1 - p, 1440 / everyMin());
+      const big = byId('oddsBig');
+      if (p == null || !(p > 0)) { big.textContent = '—'; big.classList.add('dim'); setText(byId('oddsDay'), '—'); setText(byId('oddsWait'), '—'); return; }
+      const dd = daily(p);
       big.classList.remove('dim');
       big.innerHTML = p >= 0.5 ? Math.round(p * 100) + '%' : '<i>1 in</i>' + fmt(Math.max(1, Math.round(1 / p)));
-      setText($('#oddsDay'), daily >= 0.995 ? '99%+' : (100 * daily).toFixed(daily < 0.1 ? 2 : 1) + '%');
-      setText($('#oddsWait'), human(everyMs() / p));
+      setText(byId('oddsDay'), dd >= 0.995 ? '99%+' : (100 * dd).toFixed(dd < 0.1 ? 2 : 1) + '%');
+      setText(byId('oddsWait'), human(everyMs() / p));
     }
     async function update() {
-      const me = ++run, v = inp.value.trim(), note = $('#oddsNote'), basis = $('#oddsBasis');
-      const d = lastDrawn() || drawsList().find((x) => x.tickets);
+      const me = ++run, v = inp.value.trim(), note = byId('oddsNote'), basis = byId('oddsBasis');
+      const L = LIVE && LIVE.rows ? LIVE : null, d = lastDrawn() || drawsList().find((x) => x.tickets);
       let tokens = null, m = multOf(days), tickets = null, found = false, msg = '';
       mineD = null; mineM = null;
       if (ADDR.test(v)) {
-        if (!d || !d.tickets) msg = 'Wallet lookups start with the first measurement.';
+        if (L) {
+          const f = L.byOwner.get(v);
+          if (!f) msg = 'Not in the ' + hhmm(L.drawAt) + ' draw right now. A wallet needs ' + compact(cfg().minHold) + '+ tokens to enter.';
+          else {
+            found = true; tokens = tok(f.amount); tickets = f.tickets; m = mult(f); mineD = heldDays(f, L.rule); mineM = m;
+            msg = 'In the ' + hhmm(L.drawAt) + ' draw right now: ' + fmt(tokens) + ' tokens, held about ' + daysLbl(mineD) + '.';
+          }
+        } else if (liveSt === 'wait') msg = 'Looking it up…';
+        else if (!d || !d.tickets) msg = 'Wallet lookups start with the first measurement.';
         else {
           setText(note, 'Looking it up…');
           const h = await holdersOf(d.id);
@@ -499,21 +612,25 @@
         else tokens = Math.round(t);
       }
       curve.classList.toggle('locked', found);
-      setText($('#amtVal'), tokens != null ? compact(tokens) : '—');
+      setText(byId('amtVal'), tokens != null ? compact(tokens) : '—');
       const p = price();
-      setText($('#oddsUsd'), tokens != null && p ? 'At ' + each(p.usd) + ' a token, ' + compact(tokens) + ' is about ' + money(tokens * p.usd) + '. The minimum, ' + compact(cfg().minHold) + ', is about ' + money(cfg().minHold * p.usd) + '.' : '');
+      setText(byId('oddsUsd'), tokens != null && p ? 'At ' + each(p.usd) + ' a token, ' + compact(tokens) + ' is about ' + money(tokens * p.usd) + '. The minimum, ' + compact(cfg().minHold) + ', is about ' + money(cfg().minHold * p.usd) + '.' : '');
       drawCurve();
       if (tokens != null && !found) tickets = (BigInt(Math.round(tokens)) * unit() * BigInt(Math.round(m * 1000))) / 1000n;
-      setText($('#oddsTickets'), tickets != null ? compact(tok(tickets)) : '—');
-      setText($('#oddsMult'), tickets != null ? m.toFixed(2) + '×' : '—');
+      setText(byId('oddsTickets'), tickets != null ? compact(tok(tickets)) : '—');
+      setText(byId('oddsMult'), tickets != null ? m.toFixed(2) + '×' : '—');
       if (tickets != null && !found && !msg) msg = fmt(Math.round(tokens)) + ' tokens held ' + daysLbl(days) + ' make ' + compact(tok(tickets)) + ' tickets.';
-      if (tickets != null && d && d.tickets) {
+      const all = L ? (found ? L.total : L.total + (tickets || 0n)) : 0n;
+      if (tickets != null && L && all > 0n) {
+        readout(Number((tickets * 1000000n) / all) / 1e6);
+        setText(basis, 'Against everyone in the ' + hhmm(L.drawAt) + ' UTC draw right now: ' + plural(L.rows.length, 'wallet', 'wallets') + ', ' + compact(tok(L.total)) + ' tickets.');
+      } else if (tickets != null && d && d.tickets) {
         const T = BigInt(d.tickets);
         readout(Number((tickets * 1000000n) / (found ? T : T + tickets)) / 1e6);
         setText(basis, 'Against the ' + hhmm(at(d)) + ' UTC list: ' + fmt(d.holders) + ' holders, ' + compact(tok(T)) + ' tickets.');
       } else {
         readout(null);
-        setText(basis, tickets == null ? '' : live() ? 'The chances show once the first list is sealed.' : 'The chances show after launch, against the real list.');
+        setText(basis, tickets == null ? '' : live() ? 'The chances show once the holders are read.' : 'The chances show after launch, against the real list.');
       }
       setText(note, msg);
     }
@@ -546,13 +663,14 @@
     inp.value = fmt(fromRange());
     syncRange();
     return { update };
-  })();
+  }
 
-  // ---- how a measurement works: five steps, one drawing that changes with them. With a real
-  // draw it shows that draw's list, fingerprint, round, ticket and prize; before, no numbers.
-  const how = !$('#howCv') ? { setData() {}, values() {}, redraw() {} } : (() => {
-    const cv = $('#howCv'), lis = $$('#howSteps li'), g = cv.getContext('2d'), DUR = 3800;
-    let W = 0, H = 0, dpr = 1, step = 0, t0 = 0, seen = false, running = false, autoAt = 0, pausedUntil = 0, data = null;
+  // ---- how a measurement works: five steps on a quantum circuit, and one drawing that changes with
+  // them. With a real draw it shows that draw's list, fingerprint, round, ticket and prize.
+  const NOHOW = { setData() {}, values() {}, stop() {} };
+  function makeHow() {
+    const cv = byId('howCv'), lis = $$('#howSteps li'), gates = $$('#circ .gate'), g = cv.getContext('2d'), DUR = 3800;
+    let W = 0, H = 0, dpr = 1, step = 0, t0 = 0, seen = false, running = false, dead = false, autoAt = 0, pausedUntil = 0, data = null;
     const SYN = (() => {
       let s = 11;
       const r = () => (s = (s * 16807) % 2147483647) / 2147483647, bars = [];
@@ -574,16 +692,24 @@
       draw(performance.now());
     }
     function values(d, h) {
-      const v = (i, html) => { const el = $('#hv' + i); if (el.innerHTML !== html) el.innerHTML = html; };
-      if (!d) { const w = live() ? 'Fills in after the first draw.' : 'Fills in with each real draw after launch.'; for (let i = 0; i < 5; i++) v(i, i ? '' : w); return; }
+      const v = (i, html) => setHtml(byId('hv' + i), html);
+      const out = byId('circOut');
+      if (!d) {
+        const w = live() ? 'Fills in after the first draw.' : 'Fills in with each real draw after launch.';
+        for (let i = 0; i < 5; i++) v(i, i ? '' : w);
+        setHtml(out, '<tspan class="m">|</tspan>winner<tspan class="m">⟩</tspan>');
+        return;
+      }
       const w = d.winners[0];
       v(0, esc(hhmm(at(d))) + ' UTC: ' + fmt(d.holders) + ' holders' + (h ? ', ' + compact(tok(h.total)) + ' tickets' : ''));
       v(1, 'sha256 ' + esc(String(d.snapshotHash).slice(0, 20)) + '…');
       v(2, d.round != null ? 'drand round ' + fmt(d.round) : 'waiting for the round');
       v(3, (w.ticket != null && w.of ? 'ticket ' + compact(tok(w.ticket)) + ' of ' + compact(tok(w.of)) + ', ' : '') + esc(short(w.owner)));
       v(4, w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, ' : '') + 'payout pending');
+      setHtml(out, '<tspan class="m">|</tspan>' + esc(short(w.owner)) + '<tspan class="m">⟩</tspan>');
     }
     function size() {
+      if (dead) return;
       dpr = Math.min(2, window.devicePixelRatio || 1);
       W = cv.clientWidth; H = cv.clientHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -593,10 +719,12 @@
       step = (i + 5) % 5; t0 = performance.now(); autoAt = t0 + DUR;
       if (user) pausedUntil = t0 + 12000;
       lis.forEach((li, j) => { li.classList.toggle('on', j === step); li.classList.toggle('auto', j === step && !still && !user); });
+      gates.forEach((x) => x.classList.toggle('on', +x.dataset.step === step));
       kick();
     }
-    function kick() { if (still) return draw(performance.now() + 5000); if (!running && seen) { running = true; requestAnimationFrame(frame); } }
+    function kick() { if (dead) return; if (still) return draw(performance.now() + 5000); if (!running && seen) { running = true; requestAnimationFrame(frame); } }
     function frame(t) {
+      if (dead) { running = false; return; }
       if (t >= autoAt && t >= pausedUntil) go(step + 1, false);
       draw(t);
       if (seen && !document.hidden) requestAnimationFrame(frame);
@@ -680,12 +808,15 @@
       }
     }
     lis.forEach((li, i) => li.querySelector('button').addEventListener('click', () => go(i, true)));
-    new ResizeObserver(size).observe(cv);
-    new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) go(step, false); }, { threshold: 0.25 }).observe(cv);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw(performance.now()));
+    gates.forEach((x) => x.addEventListener('click', () => go(+x.dataset.step, true)));
+    const ro = new ResizeObserver(size);
+    ro.observe(cv);
+    const io = new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) go(step, false); }, { threshold: 0.25 });
+    io.observe(cv);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!dead) draw(performance.now()); });
     go(0, false);
-    return { setData, values, redraw: () => draw(performance.now()) };
-  })();
+    return { setData, values, stop() { dead = true; ro.disconnect(); io.disconnect(); } };
+  }
 
   // ---- observations: the last collapse with its spectrum, then the log
   const tag = (d) => (d.status === 'paid' ? '<span class="tag paid">Paid</span>' : d.status === 'drawn' ? '<span class="tag wait">Payout pending</span>'
@@ -700,10 +831,10 @@
     const hs = h.holders, cum = new Array(hs.length + 1);
     cum[0] = 0;
     let acc = 0n;
-    for (let i = 0; i < hs.length; i++) { acc += hs[i].tickets; cum[i + 1] = Number((acc * 1000000n) / h.total) / 1e6; }
+    for (let i = 0; i < hs.length; i++) { acc += hs[i].tickets; cum[i + 1] = Number((acc * 1000000n) / (h.total || 1n)) / 1e6; }
     let win = -1;
     for (let i = 0; i < hs.length; i++) {
-      if (hs[i].owner === owner) { win = i; continue; }
+      if (owner && hs[i].owner === owner) { win = i; continue; }
       const x0 = cum[i] * W, w = (cum[i + 1] - cum[i]) * W;
       g.fillStyle = i === hover ? '#FFFFFF' : ['rgba(188,169,255,.9)', 'rgba(142,108,255,.75)', 'rgba(188,169,255,.45)'][i % 3];
       g.fillRect(x0, H * 0.14, w > 2.5 ? w - 1 : Math.max(w, 0.5), H * 0.72);
@@ -714,18 +845,24 @@
     }
     return cum;
   }
-  let tape = null, hoverIx = -1, cum = [];
+  // which band of a painted strip is under the pointer
+  function stripAt(cum, f) {
+    let lo = 0, hi = cum.length - 2;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m + 1] <= f) lo = m + 1; else hi = m; }
+    return lo;
+  }
+  let tape = null, hoverIx = -1, cum = [], needleIo = null;
   async function renderLast() {
-    const d = lastDrawn(), body = $('#lastBody');
+    const d = lastDrawn(), body = byId('lastBody');
     if (!body || net === 'wait') return;
     if (!d) {
       body.dataset.id = '';
-      body.innerHTML = '<p class="empty">' + (live() ? 'No collapse yet. The first lands at ' + hhmm(nextAt()) + ' UTC.' : 'Nothing measured yet. The first collapse comes right after launch.') + '</p>';
+      setHtml(body, '<p class="empty">' + (live() ? 'No collapse yet. The first lands at ' + hhmm(nextAt()) + ' UTC.' : 'Nothing measured yet. The first collapse comes right after launch.') + '</p>');
       return;
     }
     if (body.dataset.id === d.id) {
-      const st = $('#lastSt');
-      if (st) st.innerHTML = tag(d);
+      const st = byId('lastSt');
+      if (st) setHtml(st, tag(d));
       return;
     }
     body.dataset.id = d.id;
@@ -743,71 +880,150 @@
       + '<div class="axis"><span>Ticket 0</span><span id="tapeTotal"></span></div></div>';
     bindTape();
     const h = await holdersOf(d.id);
-    if (body.dataset.id !== d.id) return;
-    if (!h) { setText($('#tapeTotal'), 'List unavailable'); return; }
+    if (body.dataset.id !== d.id || !body.isConnected) return;
+    if (!h) { setText(byId('tapeTotal'), 'List unavailable'); return; }
     tape = { h, owner: w.owner, ticket: BigInt(w.ticket || 0) };
-    setText($('#tapeTotal'), fmt(tok(h.total)) + ' tickets');
+    setText(byId('tapeTotal'), fmt(tok(h.total)) + ' tickets');
     paintTape();
-    const n = $('#needle'), pct = Number((tape.ticket * 1000000n) / h.total) / 1e4;
-    n.hidden = false; n.style.setProperty('--x', pct + '%');
-    setText($('#needleLbl'), 'Ticket ' + fmt(tok(tape.ticket)));
-    const tw = $('#tape').clientWidth, lw = $('#needleLbl').offsetWidth;
-    n.classList.toggle('r', (pct / 100) * tw + lw + 16 > tw);   // the label goes left of the needle when it would run off
-    if (!still) needleIo.observe($('#tape'));
+    const n = byId('needle'), pc = Number((tape.ticket * 1000000n) / h.total) / 1e4;
+    n.hidden = false; n.style.setProperty('--x', pc + '%');
+    setText(byId('needleLbl'), 'Ticket ' + fmt(tok(tape.ticket)));
+    const tw = byId('tape').clientWidth, lw = byId('needleLbl').offsetWidth;
+    n.classList.toggle('r', (pc / 100) * tw + lw + 16 > tw);   // the label goes left of the needle when it would run off
+    if (!still && needleIo) needleIo.observe(byId('tape'));
   }
   let howKey = '';
   async function renderHow() {   // the five steps, with the last real draw's numbers
     if (!byId('howCv') || net === 'wait') return;
-    const d = lastDrawn(), key = d ? d.id + d.status : 'none';
+    const d = lastDrawn(), key = d ? d.id + d.status : 'none', h0 = how;
     if (key === howKey) return;
     howKey = key;
     if (!d) { how.setData(null); how.values(null); return; }
     how.values(d, null);
     const [h, full] = await Promise.all([holdersOf(d.id), fullDraw(d.id)]);
-    if (howKey !== key) return;
+    if (howKey !== key || how !== h0) return;
     how.setData(d, h, full); how.values(d, h);
   }
-  const needleIo = new IntersectionObserver((es) => {
-    for (const e of es) if (e.isIntersecting) { const n = e.target.querySelector('.needle'); if (n) n.classList.add('go'); needleIo.unobserve(e.target); }
-  }, { threshold: 0.6 });
-  function paintTape() { const cv = $('#tapeCv'); if (cv && tape) cum = paintStrip(cv, tape.h, tape.owner, hoverIx); }
+  function paintTape() { const cv = byId('tapeCv'); if (cv && tape) cum = paintStrip(cv, tape.h, tape.owner, hoverIx); }
   function bindTape() {
-    const cv = $('#tapeCv'), tip = $('#tip');
+    const cv = byId('tapeCv'), tip = byId('tip');
     cv.addEventListener('pointermove', (e) => {
       if (!tape || cum.length < 2) return;
-      const r = cv.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
-      let lo = 0, hi = cum.length - 2;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m + 1] <= f) lo = m + 1; else hi = m; }
-      const hd = tape.h.holders[lo];
+      const r = cv.getBoundingClientRect(), i = stripAt(cum, (e.clientX - r.left) / r.width), hd = tape.h.holders[i];
       if (!hd) return;
-      if (lo !== hoverIx) { hoverIx = lo; paintTape(); }
+      if (i !== hoverIx) { hoverIx = i; paintTape(); }
       tip.hidden = false;
       tip.style.left = clamp(e.clientX - r.left, 150, r.width - 150) + 'px';
       tip.textContent = holderLine(hd, tape.h.total) + (hd.owner === tape.owner ? '   winner' : '');
     });
     cv.addEventListener('pointerleave', () => { hoverIx = -1; tip.hidden = true; paintTape(); });
   }
-  if ($('#lastBody')) new ResizeObserver(() => paintTape()).observe($('#lastBody'));
 
   function renderDraws() {
-    const ds = drawsList(), el = $('#drawsBody');
+    const ds = drawsList(), el = byId('drawsBody');
     if (!el || net === 'wait') return;
-    setText($('#logNote'), ds.length ? 'The latest ' + ds.length + ', newest first' : '');
+    setText(byId('logNote'), ds.length ? 'The latest ' + ds.length + ', newest first' : '');
     if (!ds.length) {
-      el.innerHTML = '<p class="empty">' + (live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Every measurement will be listed here with its list, its drand round and its payout.') + '</p>';
+      setHtml(el, '<p class="empty">' + (live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC.' : 'Every measurement will be listed here with its list, its drand round and its payout.') + '</p>');
       return;
     }
-    el.innerHTML = '<table class="tbl"><thead><tr><th>Time, UTC</th><th class="r hide-s">Holders</th><th class="r hide-m">drand round</th><th>Collapsed to</th><th class="r">Prize</th><th class="hide-s">Status</th><th class="r"><span class="sr">Re-run</span></th></tr></thead><tbody>'
+    setHtml(el, '<table class="tbl"><thead><tr><th>Time, UTC</th><th class="r hide-s">Holders</th><th class="r hide-m">drand round</th><th>Collapsed to</th><th class="r">Prize</th><th class="hide-s">Status</th><th class="r"><span class="sr">Re-run</span></th></tr></thead><tbody>'
       + ds.map((d) => {
         const a = at(d), w = d.winners && d.winners[0];
         return '<tr><td class="t"><b>' + hhmm(a) + '</b><small>' + day(a) + '</small></td>'
           + '<td class="r hide-s">' + fmt(d.holders) + '</td>'
           + '<td class="r hide-m mono">' + (d.round != null ? fmt(d.round) : '—') + '</td>'
-          + '<td class="mono">' + (w ? esc(short(w.owner)) : '<span class="mut">' + (d.status === 'skipped' ? esc(d.reason || 'Skipped') : 'Measuring…') + '</span>') + '</td>'
+          + (w ? '<td class="mono kt won">' + kh(w.owner) + '</td>' : '<td><span class="mut">' + (d.status === 'skipped' ? esc(d.reason || 'Skipped') : 'Measuring…') + '</span></td>')
           + '<td class="r">' + (d.prizeLamports ? sol(d.prizeLamports) + ' SOL' : '—') + '</td>'
           + '<td class="hide-s">' + tag(d) + '</td>'
           + '<td class="r"><a href="/verify#' + esc(d.id) + '">Re-run</a></td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table>');
+  }
+
+  // ---- the holders: every wallet in the next draw right now, written as the state it is in until
+  // the measurement, then listed with its tokens, hold time, tickets and chance
+  const NOHP = { render() {}, stop() {} };
+  function makeHolders() {
+    const find = byId('hFind'), more = byId('hMore'), cv = byId('hTape'), tipEl = byId('hTip');
+    let shown = 50, q = '', hoverI = -1, cumH = [], dead = false, lastTable = '';
+    const share = (h, L) => Number((h.tickets * 100000000n) / (L.total || 1n)) / 1e8;
+    const amp = (p) => { const a = Math.sqrt(p); return a >= 0.995 ? '1' : a >= 0.1 ? a.toFixed(2) : a.toFixed(3); };
+    function paint() { if (LIVE && LIVE.rows.length && !byId('hSpec').hidden) cumH = paintStrip(cv, { holders: LIVE.rows, total: LIVE.total }, null, hoverI); }
+    find.addEventListener('input', () => { q = find.value.trim(); shown = 50; render(); });
+    more.addEventListener('click', () => { shown += 250; render(); });
+    cv.addEventListener('pointermove', (e) => {
+      if (!LIVE || cumH.length < 2) return;
+      const r = cv.getBoundingClientRect(), i = stripAt(cumH, (e.clientX - r.left) / r.width), h = LIVE.rows[i];
+      if (!h) return;
+      if (i !== hoverI) { hoverI = i; paint(); }
+      tipEl.hidden = false;
+      tipEl.style.left = clamp(e.clientX - r.left, 160, r.width - 160) + 'px';
+      tipEl.textContent = '#' + h.rank + '   ' + short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h).toFixed(2) + '×   ' + pct(share(h, LIVE));
+    });
+    cv.addEventListener('pointerleave', () => { hoverI = -1; tipEl.hidden = true; paint(); });
+    const ro = new ResizeObserver(() => paint());
+    ro.observe(byId('hTapeBox'));
+    function render() {
+      if (dead) return;
+      const L = liveSt === 'ok' ? LIVE : null, rows = L ? L.rows : [], min = compact(cfg().minHold);
+      // the state, written out: the three biggest amplitudes, then the rest
+      if (L && rows.length) {
+        const terms = rows.slice(0, 3).map((h) => '<span class="tm"><span class="a">' + amp(share(h, L)) + '</span>' + kh(h.owner) + '</span>');
+        setHtml(byId('hEq'), '<span class="tm"><span class="m">|𝜓⟩</span> <span class="op">=</span></span> ' + terms.join(' <span class="op">+</span> ') + (rows.length > 3 ? ' <span class="tm"><span class="op">+</span> <span class="m">⋯</span></span>' : ''));
+        setHtml(byId('hEqN'), (rows.length === 1 ? 'One wallet in superposition, on its own: it takes the ' + hhmm(L.drawAt) + ' UTC collapse for certain.' : plural(rows.length, 'wallet', 'wallets') + ' in superposition. Each one’s chance at the ' + hhmm(L.drawAt) + ' UTC collapse is <span class="m">|α|²</span>, its share of all the tickets. They add up to 1.'));
+      }
+      setText(byId('hN'), L ? fmt(rows.length) : '—');
+      setText(byId('hT'), L ? compact(tok(L.total)) : '—');
+      setText(byId('hAt'), L ? hhmm(L.drawAt) + ' UTC' : live() ? hhmm(nextAt()) + ' UTC' : '—');
+      let meta;
+      if (liveSt === 'wait') meta = 'Reading the holders…';
+      else if (liveSt === 'missing') meta = 'This copy of the site has no live data. The holder list shows on the live site.';
+      else if (liveSt === 'off') meta = liveWhy === 'no_mint' ? 'The holder list shows once the CA is set.' : 'The holder list isn’t connected yet.';
+      else if (liveSt === 'down') meta = 'Couldn’t read the holders just now. Trying again in a minute.';
+      else meta = 'CA ' + short(L.mint) + ', read from Solana at ' + hms(L.at) + ' UTC' + (L.stale ? ' (the last read; Solana didn’t answer just now)' : '') + ' and refreshed every minute. '
+        + (L.prev ? 'Hold times carry over from the ' + hhmm(idAt(L.prev)) + ' UTC list.' : 'No list has been sealed yet, so everyone starts at 1×.');
+      setText(byId('hMeta'), meta);
+      byId('hSpec').hidden = !rows.length;
+      byId('hFindBox').hidden = !rows.length;
+      setText(byId('hTapeR'), L && rows.length ? fmt(tok(L.total)) + ' tickets' : '');
+      // the list
+      const box = byId('hList');
+      let table;
+      if (!L) table = '';
+      else if (!rows.length) table = '<p class="empty">No wallet holds ' + min + '+ yet. The first one to does, at once.</p>';
+      else {
+        const exact = ADDR.test(q) ? L.byOwner.get(q) : null, list = q ? rows.filter((h) => h.owner.includes(q)) : rows, top = share(rows[0], L);
+        if (q && ADDR.test(q)) setText(byId('hFound'), exact ? '#' + exact.rank + ' of ' + fmt(rows.length) + ': ' + pct(share(exact, L)) + ' a draw, about ' + pct(daily(share(exact, L))) + ' a day.' : 'Not in the next draw. It needs ' + min + '+ tokens, in a wallet; pools, the bonding curve, the pot and excluded wallets never enter.');
+        else setText(byId('hFound'), q ? plural(list.length, 'match', 'matches') + '.' : '');
+        table = !list.length ? '' : '<table class="tbl"><thead><tr><th class="n">#</th><th>Wallet</th><th class="r">Tokens</th><th class="r hide-s">Held</th><th class="r hide-s">Bonus</th><th class="r hide-m">Tickets</th><th class="r">Chance per draw</th></tr></thead><tbody>'
+          + list.slice(0, shown).map((h) => {
+            const p = share(h, L);
+            return '<tr' + (exact === h ? ' class="me"' : '') + '><td class="n">' + h.rank + '</td>'
+              + '<td class="mono kt"><a href="https://solscan.io/account/' + encodeURIComponent(h.owner) + '" target="_blank" rel="noopener" title="' + esc(h.owner) + '">' + kh(h.owner) + '</a></td>'
+              + '<td class="r">' + compact(tok(h.amount)) + '</td>'
+              + '<td class="r hide-s">' + heldWords(heldDays(h, L.rule)) + '</td>'
+              + '<td class="r hide-s">' + mult(h).toFixed(2) + '×</td>'
+              + '<td class="r hide-m">' + compact(tok(h.tickets)) + '</td>'
+              + '<td class="r pc">' + pct(p) + '<small class="sub">' + (p >= 0.5 ? pct(daily(p)) + ' a day' : '1 in ' + fmt(Math.max(1, Math.round(1 / p)))) + '</small><span class="pb" style="--w:' + (100 * p / (top || 1)).toFixed(1) + '%"></span></td></tr>';
+          }).join('') + '</tbody></table>';
+        more.hidden = list.length <= shown;
+        setText(more, list.length - shown > 250 ? 'Show 250 more' : 'Show all ' + fmt(list.length));
+      }
+      if (!L || !rows.length) { more.hidden = true; setText(byId('hFound'), ''); }
+      if (table !== lastTable) { lastTable = table; box.innerHTML = table; }
+      // who was left out, and why
+      let out = '';
+      if (L) {
+        const c = L.counts || {}, bits = [];
+        if (c.belowMin) bits.push(plural(c.belowMin, 'wallet holds', 'wallets hold') + ' under ' + compact(L.minHold));
+        if (c.programs) bits.push(plural(c.programs, 'program account', 'program accounts') + ' (the pool, the bonding curve and the like)');
+        if (c.excluded) bits.push(plural(c.excluded, 'excluded wallet', 'excluded wallets') + ' (the pot and any the dev set apart)');
+        out = (bits.length ? 'Not in the draw: ' + andList(bits) + '. ' : '') + 'This is the list as it stands now: buys, sells and transfers change it until it is sealed at ' + hhmm(L.drawAt) + ' UTC. ' + sellWords(L.rule && L.rule.sell);
+      }
+      setText(byId('hOut'), out);
+      paint();
+    }
+    return { render, stop() { dead = true; ro.disconnect(); } };
   }
 
   // ---- words that come from the settings
@@ -822,8 +1038,7 @@
     setText(byId('sellHint'), sellWords(c.sellRule));
     const hs = byId('heroSub');
     if (hs) {
-      const sub = '<span>' + esc(everyWords()) + ',</span> <span>one holder takes ' + esc(c.prizePercent >= 100 ? 'the pot' : shareTxt()) + '.</span>';
-      if (hs.innerHTML !== sub) hs.innerHTML = sub;
+      setHtml(hs, '<span>' + esc(everyWords()) + ',</span> <span>one holder takes ' + esc(c.prizePercent >= 100 ? 'the pot' : shareTxt()) + '.</span>');
       const u = m >= 60 ? (x) => +(x / 60).toFixed(1) + 'h' : (x) => pad(Math.round(x));
       setText(byId('rl1'), u(m / 3)); setText(byId('rl2'), u((2 * m) / 3)); setText(byId('rl3'), u(m));
     }
@@ -835,16 +1050,14 @@
     if (byId('chart')) { byId('chart').setAttribute('aria-disabled', String(!has)); byId('chart').href = chart; }
     if (byId('fChart')) { byId('fChart').hidden = !has; byId('fChart').href = chart; }
     for (const x of [byId('xLink'), byId('fX')]) if (x) { x.hidden = !c.xUrl; if (c.xUrl) x.href = c.xUrl; }
-    if (byId('potLink')) byId('potLink').innerHTML = c.pot ? 'The pot wallet is <a href="https://solscan.io/account/' + encodeURIComponent(c.pot) + '" target="_blank" rel="noopener">' + esc(short(c.pot)) + '</a>.' : '';
   }
   async function copyCa(e) {
     const c = cfg();
     if (!c.mint) return;
-    const b = e.currentTarget, el = b.id === 'copyCa' ? $('#caKey') : b, was = el.textContent;
+    const b = e.currentTarget, el = b.id === 'copyCa' ? byId('caKey') : b, was = el.textContent;
     try { await navigator.clipboard.writeText(c.mint); el.textContent = 'Copied'; } catch (_) { el.textContent = 'Select it'; }
     setTimeout(() => { el.textContent = was; }, 1500);
   }
-  for (const b of [byId('caBtn'), byId('copyCa')]) if (b) b.addEventListener('click', copyCa);
 
   // ---- re-run a measurement
   function step(ol, title) {
@@ -888,21 +1101,22 @@
   }
 
   let checkRun = 0;
-  function checkHead(title, date) { $('#cTitle').innerHTML = esc(title) + '<em id="cDate">' + esc(date) + '</em>'; }
+  function checkHead(title, date) { byId('cTitle').innerHTML = esc(title) + '<em id="cDate">' + esc(date) + '</em>'; }
   async function showCheck(want) {
+    if (!byId('cSteps')) return;
     const me = ++checkRun, ds = drawsList();
     const id = want || (lastDrawn() || ds[0] || {}).id;
-    $('#cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + '</a>').join('');
-    const ol = $('#cSteps');
+    byId('cPicks').innerHTML = ds.map((d) => '<a href="/verify#' + esc(d.id) + '"' + (d.id === id ? ' class="on" aria-current="page"' : '') + '>' + hhmm(at(d)) + '</a>').join('');
+    const ol = byId('cSteps');
     ol.innerHTML = '';
     if (!id) {
       checkHead('Nothing measured yet.', '');
-      setText($('#cSub'), live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC. Come back after it to re-run it here.' : S ? 'Draws start when the coin launches. Every one of them can be re-run here.' : 'This copy of the site has no live data. Draws can be re-run on the live site once the coin launches.');
+      setText(byId('cSub'), live() ? 'The first measurement is sealed at ' + hhmm(nextAt()) + ' UTC. Come back after it to re-run it here.' : S ? 'Draws start when the coin launches. Every one of them can be re-run here.' : 'This copy of the site has no live data. Draws can be re-run on the live site once the coin launches.');
       return;
     }
     const a = idAt(id);
     checkHead(isFinite(a) ? 'The ' + hhmm(a) + ' measurement.' : 'Re-run a measurement.', isFinite(a) ? day(a) + ', ' + new Date(a).getUTCFullYear() + ', UTC' : '');
-    setText($('#cSub'), 'Your browser repeats the measurement, step by step, with nothing taken on trust.');
+    setText(byId('cSub'), 'Your browser repeats the measurement, step by step, with nothing taken on trust.');
     const d = await src.draw(id).catch(() => null);
     if (me !== checkRun) return;
     if (!d) { step(ol, 'That measurement can’t be found.').set('no', 'Pick one above.'); return; }
@@ -919,7 +1133,7 @@
         ['Holders', fmt(h.holders.length) + ', ' + compact(d.minHold) + '+ tokens each, ' + fmt(tok(h.total)) + ' tickets in all'],
         ['Locked', utc(d.committedAt) + ', slot ' + fmt(d.slot)],
         ['File', '<span class="fr"><button class="copy" type="button" id="cpSnap">Copy</button><details><summary>Show</summary><pre>' + esc(h.text) + '</pre></details></span>']]));
-      $('#cpSnap').addEventListener('click', async (e) => {
+      byId('cpSnap').addEventListener('click', async (e) => {
         const b = e.currentTarget;
         try { await navigator.clipboard.writeText(h.text); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }
         catch (_) { b.textContent = 'Copying is blocked here. Open Show and select it.'; }
@@ -967,7 +1181,7 @@
       s4.set(same ? 'ok' : 'no', (same ? 'Re-running it here collapses to the same wallet.' : 'Re-running it here gives a different result.')
         + '<div class="mt"><canvas class="mini" id="miniTape" role="img" aria-label="The holders as bands, the winner in gold, a needle on the winning ticket"></canvas><i class="needle' + (still ? '' : ' go') + '" style="--x:' + x + '%"></i></div>'
         + kv(mine.map((w, i) => ['Winner' + (mine.length > 1 ? ' ' + (i + 1) : ''), esc(w.owner) + '<br>Ticket ' + fmt(tok(w.ticket)) + ' of ' + fmt(tok(w.of)) + '. Holds ' + fmt(tok(w.amount)) + ' tokens × ' + Pick.multiplier(w.amount, w.tickets).toFixed(2) + ' = ' + fmt(tok(w.tickets)) + ' tickets.'])));
-      const cv = $('#miniTape');
+      const cv = byId('miniTape');
       if (cv && mine[0]) paintStrip(cv, h, mine[0].owner, -1);
     }
 
@@ -977,20 +1191,152 @@
     else s5.set(all ? 'ok' : 'wait', (all ? 'Each payout was checked on chain when it was recorded.' : 'Payout pending.')
       + kv(ws.map((w, i) => ['Winner' + (ws.length > 1 ? ' ' + (i + 1) : ''), w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, not paid yet' : 'not paid yet')])));
   }
-
-  // ---- the pill: once the hero, or the page's heading, has scrolled out of view
-  const pillAnchor = byId('top') || document.querySelector('.page .sh');
-  if (pillAnchor && byId('pill')) new IntersectionObserver((es) => { byId('pill').classList.toggle('on', !es[0].isIntersecting); }, { threshold: 0 }).observe(pillAnchor);
-
-  // ---- /verify#<draw id> picks a draw; links from the old one-page site still land in the right place
-  const onVerify = !!byId('cSteps');
   const hashId = () => decodeURIComponent(location.hash.slice(1)).replace(/^check-?/, '');
-  if (onVerify) window.addEventListener('hashchange', () => showCheck(hashId()));
-  if (byId('top') && location.hash) {
-    const h = decodeURIComponent(location.hash.slice(1));
-    const to = h === 'check' || h.startsWith('check-') ? '/verify' + (h.length > 6 ? '#' + h.slice(6) : '') : { odds: '/odds', how: '/how', obs: '/draws', proof: '/how', faq: '/faq' }[h];
-    if (to) location.replace(to);
+
+  // ---- each page's parts start when the page is shown and stop when another one replaces it
+  let plate = NOWAVE, odds = NOODDS, how = NOHOW, hp = NOHP, cleanups = [];
+  const later = (f) => cleanups.push(f);
+  function feedWave() {   // the hero's wave is the newest sealed list, or before the first one, the live list
+    const newest = drawsList()[0], p = plate;
+    if (!byId('wave')) return;
+    if (!newest) {
+      if (LIVE && LIVE.rows.length && plate.id !== 'live:' + LIVE.at) { plate.setData('live:' + LIVE.at, { holders: LIVE.rows, total: LIVE.total }); syncHero(); }
+      else if (live() && Date.now() - liveAt > 55000) refreshLive();
+      return;
+    }
+    if (plate.id === newest.id) return;
+    holdersOf(newest.id).then((h) => { if (h && p === plate) { plate.setData(newest.id, h); syncHero(); } });
   }
+  function renderAll() {
+    renderSettings(); renderPot(); renderPrice(); renderMarquee(); renderDraws(); renderLast(); renderHow(); hp.render(); tick(); odds.update();
+    plate.relayout();
+  }
+  function mount(first) {
+    marqHtml = ''; howKey = ''; tape = null; hoverIx = -1; cum = [];
+    plate = byId('wave') ? makeWave() : NOWAVE;
+    odds = byId('oddsIn') ? makeOdds() : NOODDS;
+    how = byId('howCv') ? makeHow() : NOHOW;
+    hp = byId('hList') ? makeHolders() : NOHP;
+    const cc = byId('copyCa');
+    if (cc) cc.addEventListener('click', copyCa);
+    if (byId('lastBody')) { const ro = new ResizeObserver(() => paintTape()); ro.observe(byId('lastBody')); later(() => ro.disconnect()); }
+    needleIo = new IntersectionObserver((es) => {
+      for (const e of es) if (e.isIntersecting) { const n = e.target.querySelector('.needle'); if (n) n.classList.add('go'); needleIo.unobserve(e.target); }
+    }, { threshold: 0.6 });
+    const io0 = needleIo;
+    later(() => io0.disconnect());
+    // the pill: once the hero, or the page's heading, has scrolled out of view
+    const pa = byId('top') || $('.page .sh'), pill = byId('pill');
+    if (pa && pill) { const io = new IntersectionObserver((es) => { pill.classList.toggle('on', !es[0].isIntersecting); }, { threshold: 0 }); io.observe(pa); later(() => io.disconnect()); }
+    // /verify#<draw id> picks a draw
+    if (byId('cSteps')) {
+      const f = () => showCheck(hashId());
+      window.addEventListener('hashchange', f);
+      later(() => window.removeEventListener('hashchange', f));
+      if (net !== 'wait') showCheck(hashId());
+    }
+    if (byId('hList') || byId('oddsIn')) { refreshLive(); const iv = setInterval(refreshLive, 60000); later(() => clearInterval(iv)); }
+    if (byId('top')) {
+      fitHead();
+      const last = lastDrawn();
+      if (!first && last && !still) intro = { from: Date.now() + 1400, until: Date.now() + 7400 };
+      feedWave();
+    }
+    renderAll();
+  }
+  function unmount() {
+    for (const f of cleanups.splice(0)) { try { f(); } catch (_) { /* already gone */ } }
+    plate.stop(); how.stop(); hp.stop();
+    plate = NOWAVE; odds = NOODDS; how = NOHOW; hp = NOHP;
+    checkRun++;
+  }
+
+  // ---- moving between pages without reloading: a followed link fetches the next page (usually
+  // already fetched on hover), swaps its content in, and starts its parts. The address, the back
+  // button and a direct visit all work as before; anything unexpected falls back to a normal load.
+  const PATHS = ['/', '/holders', '/odds', '/how', '/draws', '/verify'];
+  const norm = (p) => { p = String(p || '/').replace(/\/index(\.html)?$/, '/').replace(/\.html$/, ''); if (p.length > 1) p = p.replace(/\/+$/, ''); return p || '/'; };
+  const pages = new Map();
+  let curPath = norm(location.pathname), navId = 0;
+  function fetchPage(path) {
+    if (!pages.has(path)) {
+      pages.set(path, fetch(path, { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : null))
+        .then((t) => (t ? new DOMParser().parseFromString(t, 'text/html') : null)).catch(() => null)
+        .then((d) => { if (!d || !d.querySelector('main')) pages.delete(path); return d; }));
+    }
+    return pages.get(path);
+  }
+  function ours(a) {
+    if (!a || a.target || a.hasAttribute('download') || (a.getAttribute('href') || '').startsWith('#')) return null;
+    const u = new URL(a.href, location.href);
+    return u.origin === location.origin && PATHS.includes(norm(u.pathname)) ? u : null;
+  }
+  function updateNav() {
+    for (const a of $$('.nav a.nl, .menu-p a')) {
+      const u = ours(a);
+      if (u && norm(u.pathname) === curPath) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+  }
+  function jump(y) {
+    const r = document.documentElement, was = r.style.scrollBehavior;
+    r.style.scrollBehavior = 'auto';
+    window.scrollTo(0, y || 0);
+    r.style.scrollBehavior = was;
+  }
+  function swap(doc, path) {
+    const take = (sel) => { const from = doc.querySelector(sel), to = document.querySelector(sel); if (from && to) to.replaceWith(document.importNode(from, true)); };
+    unmount();
+    take('main'); take('footer.foot'); take('#pill');
+    document.title = doc.title;
+    const md = doc.querySelector('meta[name="description"]'), cd = document.querySelector('meta[name="description"]');
+    if (md && cd) cd.setAttribute('content', md.getAttribute('content'));
+    curPath = path;
+    updateNav();
+    mount(false);
+    setText(byId('routeMsg'), doc.title);
+    const m = document.querySelector('main');
+    if (m) m.focus({ preventScroll: true });
+  }
+  async function go(href, push, y) {
+    const u = new URL(href, location.href), path = norm(u.pathname), me = ++navId;
+    if (push) history.replaceState(Object.assign({}, history.state, { y: window.scrollY }), '');
+    const doc = await fetchPage(path);
+    if (me !== navId) return;
+    if (!doc) { location.assign(u.href); return; }
+    if (push) history.pushState({ y: 0 }, '', u.pathname + u.search + u.hash);
+    const run = () => {
+      try { swap(doc, path); jump(y); }
+      catch (e) { console.error(e); location.reload(); }
+    };
+    if (document.startViewTransition && !still) document.startViewTransition(run);
+    else run();
+  }
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a[href]'), u = ours(a);
+    if (!u) return;
+    const path = norm(u.pathname);
+    if (path === curPath) {
+      if (u.hash) return;                            // a hash on this page: the browser handles it
+      e.preventDefault();
+      if (location.hash) go(u.href, true);           // back to the plain page (e.g. the latest draw on /verify)
+      else window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    } else {
+      e.preventDefault();
+      go(u.href, true);
+    }
+    const mn = $('details.menu');
+    if (mn) mn.open = false;
+  });
+  const warm = (e) => { const u = ours(e.target.closest && e.target.closest('a[href]')); if (u) fetchPage(norm(u.pathname)); };
+  document.addEventListener('pointerover', warm, { passive: true });
+  document.addEventListener('touchstart', warm, { passive: true });
+  document.addEventListener('focusin', warm);
+  window.addEventListener('popstate', (e) => {
+    const path = norm(location.pathname);
+    if (path === curPath) return;                    // only the hash changed: hashchange handles it
+    go(location.href, false, e.state && e.state.y);
+  });
 
   // ---- load and keep fresh
   let loading = false, firstLoad = true;
@@ -1000,35 +1346,42 @@
     try {
       const r = await getState();
       if (r.j) { S = r.j; net = 'ok'; } else net = r.status;
-      const last = lastDrawn(), newest = drawsList()[0];
+      const last = lastDrawn();
       if (last && prevLastId && last.id !== prevLastId) { showLastUntil = (last.drawnAt || Date.now()) + 180000; clearInterval(burstTimer); }
-      if (firstLoad && last && !still) intro = { from: Date.now() + 2600, until: Date.now() + 9000 };
+      if (firstLoad && last && !still && byId('top')) intro = { from: Date.now() + 2600, until: Date.now() + 9000 };
       if (last) prevLastId = last.id;
-      if (newest && plate.id !== newest.id) holdersOf(newest.id).then((h) => { if (h) { plate.setData(newest.id, h); syncHero(); } });
-      renderSettings(); renderPot(); renderPrice(); renderMarquee(); renderDraws(); renderLast(); renderHow(); tick();
-      if (firstLoad) {
-        firstLoad = false;
-        if (onVerify) showCheck(hashId());
-      }
-      odds.update();
+      feedWave();
+      renderAll();
+      if (firstLoad) { firstLoad = false; if (byId('cSteps')) showCheck(hashId()); }
     } catch (e) { console.error(e); }
     finally { loading = false; }
   }
   // The headline never runs past its column, whatever the fonts turn out to be.
   function fitHead() {
-    const h = $('#h1');
+    const h = byId('h1');
     if (!h) return;
+    const inner = $('.qw', h) || h;
     h.style.fontSize = '';
     let fs = parseFloat(getComputedStyle(h).fontSize);
-    while (h.scrollWidth > h.clientWidth + 1 && fs > 40) { fs -= 2; h.style.fontSize = fs + 'px'; }
+    while (inner.offsetWidth > h.clientWidth + 1 && fs > 40) { fs -= 2; h.style.fontSize = fs + 'px'; }
     plate.relayout();
   }
+
+  // links from the old one-page site still land in the right place
+  if (byId('top') && location.hash) {
+    const h = decodeURIComponent(location.hash.slice(1));
+    const to = h === 'check' || h.startsWith('check-') ? '/verify' + (h.length > 6 ? '#' + h.slice(6) : '') : { odds: '/odds', how: '/how', obs: '/draws', proof: '/how', faq: '/how', holders: '/holders' }[h];
+    if (to) { location.replace(to); return; }
+  }
+  pages.set(curPath, Promise.resolve(document.cloneNode(true)));   // this page as it arrived, for coming back to it
+  history.replaceState(Object.assign({}, history.state, { y: window.scrollY }), '');
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  if (byId('caBtn')) byId('caBtn').addEventListener('click', copyCa);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHead);
   window.addEventListener('resize', fitHead);
-  fitHead();
-
-  renderSettings(); renderMarquee(); tick(); odds.update();
+  mount(true);
   load();
   setInterval(tick, 1000);
   setInterval(load, 15000);
+  setTimeout(() => PATHS.forEach((p) => fetchPage(p)), 2500);   // the other pages, ahead of the first click
 })();

@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=6">
+<link rel="stylesheet" href="/style.css?v=7">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -26,23 +26,23 @@
   <div class="wrap">
     <a class="brand" href="/"><b>Collapse</b></a>
     <nav class="nav" aria-label="Site">
-      <a class="nl" href="/odds">Odds</a><a class="nl" href="/how">How it works</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/verify">Verify</a><a class="nl" href="/faq">FAQ</a>
+      <a class="nl" href="/holders">Holders</a><a class="nl" href="/odds">Odds</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/how">How it works</a><a class="nl" href="/verify">Verify</a>
       <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
       <button class="btn ghost" type="button" id="caBtn" aria-disabled="true">CA soon</button>
-      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/" aria-current="page">Home</a><a href="/odds">Odds</a><a href="/how">How it works</a><a href="/draws">Draws</a><a href="/verify">Verify</a><a href="/faq">FAQ</a></div></details>
+      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/" aria-current="page">Home</a><a href="/holders">Holders</a><a href="/odds">Odds</a><a href="/draws">Draws</a><a href="/how">How it works</a><a href="/verify">Verify</a></div></details>
     </nav>
   </div>
+  <p class="sr" id="routeMsg" aria-live="polite"></p>
 </header>
-<main id="main">
+<main id="main" tabindex="-1">
   <section class="hero" id="top" aria-labelledby="h1">
-    <canvas class="cv" id="plate" role="img" aria-label="The holders as an interference pattern on a detector plate. Each dot is a random ticket; brighter bands hold more tickets."></canvas>
-    <canvas class="cv" id="plateFx" aria-hidden="true"></canvas>
+    <canvas class="cv" id="wave" role="img" aria-label="Every holder on one wavefunction: the taller the wave over a holder, the better their odds. At each draw it collapses onto the winner."></canvas>
     <div class="plate-tip" id="plateTip" hidden></div>
     <div class="plate-mark" id="plateMark" aria-hidden="true"><b id="pmWin"></b><span id="pmWho"></span></div>
     <div class="wrap hero-in">
       <div>
         <p class="psi fade-in" id="psi"><span class="dot" aria-hidden="true"></span><span class="m" aria-hidden="true">|𝜓⟩</span><span id="psiTxt" aria-live="polite">Reading the wave…</span></p>
-        <h1 class="word" id="h1"><span class="sr">Collapse</span><span aria-hidden="true"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span></h1>
+        <h1 class="word" id="h1"><span class="sr">Collapse</span><span class="qs" aria-hidden="true"><span class="qg a"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span><span class="qg b"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span><span class="qw"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span></span></h1>
         <p class="sub fade-in d2" id="heroSub"><span>Every 30 minutes,</span> <span>one holder takes the pot.</span></p>
         <div class="ca fade-in d3">
           <button class="btn" type="button" id="copyCa" aria-disabled="true"><span class="mono" id="caText">CA soon</span><span class="k" id="caKey">Copy</span></button>
@@ -55,6 +55,7 @@
         <div><div class="ro-l" id="potLbl">Pot</div><div class="ro-v gold" id="pot">—</div><div class="ro-s" id="potSub">&nbsp;</div></div>
         <div id="mcBlock" hidden><div class="ro-l">Market cap</div><div class="ro-v small" id="mcap">—</div><div class="ro-s" id="mcSub" title="Price from DexScreener">&nbsp;</div></div>
       </div>
+      <div class="band" id="band" aria-hidden="true"><i class="bl a"><span class="m">𝜓</span>(holders)</i><i class="bl b"><span class="m">|𝜓|²</span> = odds</i></div>
     </div>
     <div class="ruler" aria-hidden="true">
       <div class="wrap">
@@ -70,26 +71,27 @@
 
   <div class="wrap">
     <nav class="go" aria-label="The rest of the site">
-      <a href="/odds"><span class="ket" aria-hidden="true">odds</span><b>Your odds</b><span class="d">Tokens times a hold bonus. Work out your chance per draw.</span></a>
-      <a href="/how"><span class="ket" aria-hidden="true">how</span><b>How it works</b><span class="d">Five steps from the sealed list to the payout.</span></a>
-      <a href="/draws"><span class="ket" aria-hidden="true">obs</span><b>Draws</b><span class="d">Every collapse, its winner and its payout.</span></a>
-      <a href="/verify"><span class="ket" aria-hidden="true">proof</span><b>Verify</b><span class="d">Re-run any draw in your browser.</span></a>
+      <a href="/holders"><span class="gi"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="24" r="11"/><circle cx="29" cy="24" r="11" opacity=".55"/><circle cx="24" cy="17" r="11" opacity=".3"/></svg></span><b>Holders</b><span class="d">Every wallet in the next draw, with its odds, live.</span></a>
+      <a href="/odds"><span class="gi"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 38h40"/><path d="M6 37c8 0 9-25 18-25s10 25 18 25" class="f"/><path d="M30 37V21" class="g"/><circle cx="30" cy="20" r="2.2" class="gd"/></svg></span><b>Your odds</b><span class="d">Tokens times a hold bonus. Work out your chance per draw.</span></a>
+      <a href="/draws"><span class="gi"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="28" rx="2"/><path d="M13 32a11 11 0 0 1 22 0"/><path d="M24 32l9-13" class="g"/></svg></span><b>Draws</b><span class="d">Every collapse, its winner and its payout.</span></a>
+      <a href="/how"><span class="gi"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M2 18h8M22 18h10M42 18h4M2 34h22M24 34V24"/><rect x="10" y="11" width="12" height="14" rx="1.5"/><rect x="32" y="11" width="10" height="14" rx="1.5" class="g"/><circle cx="24" cy="34" r="2.6" class="gd"/></svg></span><b>How it works</b><span class="d">Five steps from the sealed list to the payout.</span></a>
+      <a href="/verify"><span class="gi"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M38 20a15 15 0 1 0 1 9"/><path d="M39 11v9h-9"/><path d="M17 25l5 5 9-10" class="g"/></svg></span><b>Verify</b><span class="d">Re-run any draw in your browser.</span></a>
     </nav>
   </div>
 </main>
 <footer class="foot">
   <div class="wrap f-row">
     <nav class="f-links" aria-label="More">
+      <a href="/holders">Holders</a>
       <a href="/odds">Your odds</a>
-      <a href="/how">How it works</a>
       <a href="/draws">Draws</a>
+      <a href="/how">How it works</a>
       <a href="/verify">Verify a draw</a>
-      <a href="/faq">FAQ</a>
       <a id="fChart" href="#" target="_blank" rel="noopener" hidden>Chart</a>
       <a id="fX" href="#" target="_blank" rel="noopener" hidden>X</a>
       <a href="https://drand.love" target="_blank" rel="noopener">drand</a>
     </nav>
-    <p class="fine">Randomness: drand, the League of Entropy’s public beacon. Collapse is not affiliated with either. Quantum in name only.</p>
+    <p class="fine">Randomness: drand, the League of Entropy’s public beacon; Collapse is not affiliated with it. The quantum is the theme. The randomness comes from drand, not from a quantum device.</p>
   </div>
   <div class="f-word" aria-hidden="true">Collapse</div>
 </footer>
@@ -101,7 +103,7 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=6"></script>
-<script src="/app.js?v=6"></script>
+<script src="/pick.js?v=7"></script>
+<script src="/app.js?v=7"></script>
 </body>
 </html>

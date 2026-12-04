@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Holders | Collapse</title>
+<meta name="description" content="Every wallet in the next Collapse draw right now, with its tokens, hold bonus, tickets and odds.">
+<meta name="theme-color" content="#0B0916">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Collapse">
+<meta property="og:title" content="Holders | Collapse">
+<meta property="og:description" content="Every 30 minutes, one holder takes the pot.">
+<meta property="og:image" content="https://collapseonsol.site/brand/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://collapseonsol.site/brand/og.png">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/style.css?v=7">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><b>Collapse</b></a>
+    <nav class="nav" aria-label="Site">
+      <a class="nl" href="/holders" aria-current="page">Holders</a><a class="nl" href="/odds">Odds</a><a class="nl" href="/draws">Draws</a><a class="nl" href="/how">How it works</a><a class="nl" href="/verify">Verify</a>
+      <a class="nl" id="xLink" href="#" target="_blank" rel="noopener" hidden>X</a>
+      <button class="btn ghost" type="button" id="caBtn" aria-disabled="true">CA soon</button>
+      <details class="menu"><summary>Menu</summary><div class="menu-p"><a href="/">Home</a><a href="/holders" aria-current="page">Holders</a><a href="/odds">Odds</a><a href="/draws">Draws</a><a href="/how">How it works</a><a href="/verify">Verify</a></div></details>
+    </nav>
+  </div>
+  <p class="sr" id="routeMsg" aria-live="polite"></p>
+</header>
+<main id="main" class="page" tabindex="-1">
+  <section class="sec" aria-labelledby="holdersH">
+    <div class="wrap">
+      <header class="sh"><span class="ket" aria-hidden="true">all</span><h1 id="holdersH">Superposition.<em>Every wallet in the next draw, at once.</em></h1></header>
+      <div class="in">
+        <div class="state" id="hEq"><span class="tm"><span class="m">|𝜓⟩</span> <span class="op">=</span></span> <span class="tm"><span class="a"><span class="m">α</span>₁</span><span class="m">|</span>wallet₁<span class="m">⟩</span></span> <span class="op">+</span> <span class="tm"><span class="a"><span class="m">α</span>₂</span><span class="m">|</span>wallet₂<span class="m">⟩</span></span> <span class="tm"><span class="op">+</span> <span class="m">⋯</span></span></div>
+        <p class="state-n" id="hEqN">Each wallet’s chance at the next collapse is <span class="m">|α|²</span>, its share of all the tickets. They add up to 1.</p>
+        <dl class="h-stats">
+          <div><dt>In the next draw</dt><dd id="hN">—</dd></div>
+          <div><dt>Tickets</dt><dd id="hT">—</dd></div>
+          <div><dt>Minimum to enter</dt><dd><span data-min>200K</span> tokens</dd></div>
+          <div><dt>Collapses at</dt><dd id="hAt">—</dd></div>
+        </dl>
+        <p class="h-meta" id="hMeta">Reading the holders…</p>
+        <div class="spec" id="hSpec" hidden>
+          <div class="spec-h"><span>Every wallet as a band as wide as its tickets, most tickets first.</span></div>
+          <div class="tape" id="hTapeBox"><canvas id="hTape" role="img" aria-label="Every wallet in the next draw as a band as wide as its tickets"></canvas><div class="tip" id="hTip" hidden></div></div>
+          <div class="axis"><span>Most tickets</span><span id="hTapeR"></span></div>
+        </div>
+        <div class="h-find" id="hFindBox" hidden>
+          <label class="fl" for="hFind">Find a wallet</label>
+          <input class="field" id="hFind" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste a wallet address">
+          <p class="h-found" id="hFound" aria-live="polite"></p>
+        </div>
+        <div id="hList"></div>
+        <p class="h-more"><button class="btn ghost" type="button" id="hMore" hidden>Show more</button></p>
+        <p class="h-out" id="hOut"></p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">
+  <div class="wrap f-row">
+    <nav class="f-links" aria-label="More">
+      <a href="/holders">Holders</a>
+      <a href="/odds">Your odds</a>
+      <a href="/draws">Draws</a>
+      <a href="/how">How it works</a>
+      <a href="/verify">Verify a draw</a>
+      <a id="fChart" href="#" target="_blank" rel="noopener" hidden>Chart</a>
+      <a id="fX" href="#" target="_blank" rel="noopener" hidden>X</a>
+      <a href="https://drand.love" target="_blank" rel="noopener">drand</a>
+    </nav>
+    <p class="fine">Randomness: drand, the League of Entropy’s public beacon; Collapse is not affiliated with it. The quantum is the theme. The randomness comes from drand, not from a quantum device.</p>
+  </div>
+</footer>
+<a class="pill" id="pill" href="/" aria-label="Home">
+  <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(226,218,255,.16)" stroke-width="2"/><circle id="pRing" cx="18" cy="18" r="15" fill="none" stroke="#BCA9FF" stroke-width="2" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="94.25"/></svg>
+  <span class="pl"><span id="pLbl">Next collapse</span><b id="pClock">--:--</b></span>
+  <i aria-hidden="true"></i>
+  <span class="pl pot"><span id="pPotLbl">Pot</span><b id="pPot">—</b></span>
+</a>
+
+<!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
+<script src="/pick.js?v=7"></script>
+<script src="/app.js?v=7"></script>
+</body>
+</html>
