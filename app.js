@@ -1017,6 +1017,14 @@
     }
     setText(byId('caBtn'), has ? 'Copy CA' : 'CA soon');
     setText(byId('caText'), has ? (c.ticker ? '$' + c.ticker : '') : 'CA soon');
+    // the coin's own picture from its metadata; the Collapse mark when there is none, or it won't load
+    const ci = byId('caImg'), ICON = '/brand/collapse-icon.svg';
+    if (ci) {
+      if (!ci.dataset.fb) { ci.dataset.fb = '1'; ci.addEventListener('error', () => { if (ci.getAttribute('src') !== ICON) ci.setAttribute('src', ICON); }); }
+      const pic = !S ? '' : has && /^(https:\/\/|\/)\S+$/.test(c.image || '') ? c.image : ICON;
+      if (pic && ci.dataset.want !== pic) { ci.dataset.want = pic; ci.setAttribute('src', pic); }
+      ci.hidden = !pic;
+    }
     for (const b of [byId('caBtn'), byId('copyCa')]) if (b) b.setAttribute('aria-disabled', String(!has));
     const chart = has ? 'https://dexscreener.com/solana/' + encodeURIComponent(c.mint) : '#';
     if (byId('chart')) { byId('chart').setAttribute('aria-disabled', String(!has)); byId('chart').href = chart; }

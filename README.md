@@ -47,7 +47,7 @@ Two places, one repository:
 3. Open the **Vercel link** straight away and set the panel's password (12+ characters): until one is set, whoever
    opens the page first can set it. Then paste the **pot wallet** (its address), the **CA** and your
    **Helius API key**, and save. Each is checked first: the key has to answer, the CA has to be a token
-   (its decimals and name are read from the chain), the pot has to be a wallet. Anything that looks
+   (its decimals, name, ticker and picture are read from the chain; the home page's coin card shows the ticker and the picture), the pot has to be a wallet. Anything that looks
    like a private key or a seed phrase is refused. The Helius key stays on the server; the panel only
    shows its last four characters.
 4. **The scheduler (needed for 30-minute draws).** The panel shows an address with its own key: at
@@ -135,7 +135,7 @@ that is up to 48 payouts a day.
   swaps its content in and starts its parts. A direct visit, the back button and a refresh work as
   before; if anything goes wrong it falls back to a normal load.
 - They share `style.css`, `fx.js` and `app.js`; each part of `app.js` only runs on the page that has
-  it. The pages load them as `style.css?v=17`, `fx.js?v=17` and `app.js?v=17`: when any of them
+  it. The pages load them as `style.css?v=18`, `fx.js?v=18` and `app.js?v=18`: when any of them
   changes, raise that number in every page and in `version.json`, so no browser pairs a new page
   with an old saved script.
 - Updates reach people without a hard refresh. GitHub Pages lets browsers (and its own servers) reuse

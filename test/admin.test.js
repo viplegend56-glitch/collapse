@@ -36,7 +36,7 @@ test('the panel saves the pot wallet, the CA and the Helius key, each checked fi
   assert.equal(out.saved.HELIUS_API_KEY, KEY, 'the key is taken out of a pasted URL');
   assert.equal(out.saved.MINT, MINT);
   assert.equal(out.saved.DECIMALS, '6', 'decimals come from the chain');
-  assert.deepEqual(out.saved.TOKEN, { name: 'Collapse', symbol: 'COLLAPSE' });
+  assert.deepEqual(out.saved.TOKEN, { name: 'Collapse', symbol: 'COLLAPSE', image: '' });
   assert.equal(out.saved.POT_WALLET, pot);
   assert.equal(out.saved.EXCLUDE_WALLETS.split(',').length, 2);
   assert.ok(out.notes.join(' ').includes('4.2 SOL'));
@@ -100,4 +100,37 @@ test('the admin API: first visit sets the password, then everything needs it', a
     assert.equal((await call('POST', { action: 'status' }, 'a long enough password')).status, 401, 'ADMIN_KEY takes over');
     assert.equal((await call('POST', { action: 'status' }, 'the way back in, from vercel')).status, 200);
   } finally { if (saved === undefined) delete process.env.ADMIN_KEY; else process.env.ADMIN_KEY = saved; }
+});
+
+test('the coin\'s picture: read with the CA, filled in once for a CA saved before, kept only if https', async () => {
+  // what Helius's getAsset gives for a pump.fun coin (trimmed), through a stand-in fetch
+  const realFetch = global.fetch;
+  const asset = { content: { metadata: { name: 'Santa Hat', symbol: 'SANTAHAT' }, links: { image: 'https://ipfs.io/ipfs/bafkreiexample' },
+    files: [{ uri: 'https://ipfs.io/ipfs/bafkreiexample', cdn_uri: 'https://cdn.helius-rpc.com/cdn-cgi/image//https://ipfs.io/ipfs/bafkreiexample', mime: 'image/png' }] } };
+  let reply = asset;
+  global.fetch = async (url, o) => {
+    const m = JSON.parse(o.body).method;
+    const result = m === 'getTokenSupply' ? { value: { decimals: 6 } } : m === 'getAsset' ? reply : null;
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 'collapse', result }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const sol = require('../lib/solana').makeSolana({ HELIUS_API_KEY: KEY });
+    const t = await sol.token(MINT);
+    assert.equal(t.symbol, 'SANTAHAT');
+    assert.equal(t.image, asset.content.files[0].cdn_uri, 'Helius\'s image CDN first');
+    reply = { content: { metadata: { symbol: 'X' }, links: { image: 'javascript:alert(1)' }, files: [{ uri: 'http://plain.example/a.png' }] } };
+    assert.equal((await sol.token(MINT)).image, '', 'no https address: no picture');
+    // a CA saved before pictures were kept: the first ask fills it in, later ones don't ask again
+    S._reset();
+    const r = fakeRedis();
+    await r('SET', 'cl:settings', JSON.stringify({ MINT, DECIMALS: '6', TOKEN: { name: 'Santa Hat', symbol: 'SANTAHAT' } }));
+    reply = asset;
+    let asked = 0;
+    const counting = { token: async (m) => { asked++; return sol.token(m); } };
+    assert.equal(await S.tokenImage(r, counting, MINT), asset.content.files[0].cdn_uri);
+    assert.equal(JSON.parse(await r('GET', 'cl:settings')).TOKEN.image, asset.content.files[0].cdn_uri, 'kept with the CA');
+    assert.equal(await S.tokenImage(r, counting, MINT), asset.content.files[0].cdn_uri);
+    assert.equal(asked, 1, 'looked up once');
+    assert.equal(await S.tokenImage(r, counting, 'Other111111111111111111111111111111111pump'), '', 'another coin: nothing');
+  } finally { global.fetch = realFetch; }
 });
