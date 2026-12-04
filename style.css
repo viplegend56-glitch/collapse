@@ -398,30 +398,18 @@ details summary{cursor:pointer}
 .plate-mark{z-index:4}
 .plate-mark b{text-shadow:0 0 18px rgba(243,197,110,.45)}
 
-/* the wordmark in superposition: two faint copies collapse into it as the page opens, and drift
-   apart again while a draw is being measured */
-.word .qs{position:relative;display:inline-block}
+/* headings arrive as a wave of points that collapses into the letters, left to right (fx.js).
+   Until the script takes over they wait a moment, so the text doesn't flash in first. */
 .word .qw{display:inline-block}
-.word .qg{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;opacity:0;mix-blend-mode:screen}
-.word .qg.a{color:#8E6CFF}
-.word .qg.b{color:#FFD98C}
-@keyframes qga{0%{opacity:.85;transform:translate(-.22em,.02em);filter:blur(3px)}55%{opacity:.45;transform:translate(.04em,0);filter:blur(1px)}100%{opacity:0;transform:none;filter:none}}
-@keyframes qgb{0%{opacity:.7;transform:translate(.24em,-.03em);filter:blur(3px)}55%{opacity:.4;transform:translate(-.05em,0);filter:blur(1px)}100%{opacity:0;transform:none;filter:none}}
-@keyframes qwin{0%{opacity:.3;filter:blur(5px)}100%{opacity:1;filter:none}}
-.word .qg.a{animation:qga 1.6s cubic-bezier(.22,.8,.2,1) .15s backwards}
-.word .qg.b{animation:qgb 1.6s cubic-bezier(.22,.8,.2,1) .15s backwards}
-.word .qw{animation:qwin 1.3s cubic-bezier(.22,.8,.2,1) .15s backwards}
-@keyframes qda{0%,100%{transform:translate(-.1em,0)}50%{transform:translate(.05em,.01em)}}
-@keyframes qdb{0%,100%{transform:translate(.09em,0)}50%{transform:translate(-.06em,-.01em)}}
-.word .qg,.word .qw{transition:opacity .5s,filter .5s}
-.word.sup .qg{opacity:.5;filter:blur(1.5px)}
-.word.sup .qg.a{animation:qda 2.6s ease-in-out infinite}
-.word.sup .qg.b{animation:qdb 3.2s ease-in-out infinite}
-.word.sup .qw{opacity:.82;filter:blur(.6px)}
-
-/* every page's heading arrives the same way: out of two, into one */
-@keyframes qcol{0%{text-shadow:-.24em 0 .04em rgba(142,108,255,.75),.22em 0 .04em rgba(243,197,110,.55);color:rgba(238,234,247,.28)}100%{text-shadow:0 0 0 rgba(142,108,255,0),0 0 0 rgba(243,197,110,0);color:var(--silver)}}
-.page .sh h1{animation:qcol 1.2s cubic-bezier(.22,.8,.2,1) .05s backwards}
+.qx{position:relative}
+.qfx{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
+.qh,.qh *{color:transparent!important}
+.qh img{opacity:0!important}
+.qr,.qr *{transition:color .36s ease,opacity .6s ease}
+.qr img{transition:opacity .36s ease}
+.word.qd .qw{opacity:.26}
+@keyframes qwait{from,to{opacity:0}}
+.word:not(.qx) .qw,.page .sh h1:not(.qx){animation:qwait 1.5s}
 
 /* how: the draw as a quantum circuit, across the page above the steps */
 .circ-row{margin-bottom:clamp(48px,6vw,80px)}
@@ -507,12 +495,22 @@ details summary{cursor:pointer}
 .show-s{display:none}
 .plate-mark .pd{display:block;font:italic 13px var(--serif);color:var(--gold);margin-top:4px}
 
-/* moving between pages: the old one decoheres, the new one comes into focus */
+/* moving between pages: the old page falls back into the point you clicked, and the new one opens
+   out of that point behind a ring of light. app.js sets --vx/--vy (the point) and --vR (how far the
+   ring has to go to clear the screen). */
+@property --vr{syntax:'<length>';inherits:false;initial-value:0px}
 .top{view-transition-name:site-top}
-::view-transition-old(root){animation:decohere .2s ease-in both}
-::view-transition-new(root){animation:recohere .45s cubic-bezier(.2,.7,.2,1) both}
-@keyframes decohere{to{opacity:0;filter:blur(10px)}}
-@keyframes recohere{from{opacity:0;filter:blur(12px)}}
+#vtRing{position:fixed;inset:0;z-index:70;pointer-events:none;view-transition-name:vt-ring}
+::view-transition-old(root){animation:vt-old .64s cubic-bezier(.5,0,.15,1) both;transform-origin:var(--vx,50%) var(--vy,40%)}
+::view-transition-new(root){animation:vt-new .64s cubic-bezier(.5,0,.15,1) both;
+  -webkit-mask-image:radial-gradient(circle at var(--vx,50%) var(--vy,40%),#000 calc(var(--vr) - 1.5px),transparent var(--vr));
+  mask-image:radial-gradient(circle at var(--vx,50%) var(--vy,40%),#000 calc(var(--vr) - 1.5px),transparent var(--vr))}
+::view-transition-old(vt-ring),::view-transition-new(vt-ring){animation:none;opacity:0}
+::view-transition-group(vt-ring){animation:vt-ring .64s cubic-bezier(.5,0,.15,1) both;
+  background:radial-gradient(circle at var(--vx,50%) var(--vy,40%),rgba(243,197,110,0) calc(var(--vr) - 110px),rgba(243,197,110,.13) calc(var(--vr) - 8px),rgba(255,240,214,.95) calc(var(--vr) - 1.5px),rgba(255,240,214,.95) calc(var(--vr) + .5px),rgba(188,169,255,.55) calc(var(--vr) + 3px),rgba(188,169,255,0) calc(var(--vr) + 14px),rgba(188,169,255,.3) calc(var(--vr) + 20px),rgba(188,169,255,0) calc(var(--vr) + 26px),rgba(188,169,255,.15) calc(var(--vr) + 38px),rgba(188,169,255,0) calc(var(--vr) + 44px))}
+@keyframes vt-old{to{transform:scale(.9);filter:brightness(.35)}}
+@keyframes vt-new{from{--vr:0px}to{--vr:var(--vR,150vmax)}}
+@keyframes vt-ring{0%{--vr:0px;opacity:1}78%{opacity:1}100%{--vr:var(--vR,150vmax);opacity:0}}
 main:focus{outline:none}
 
 @media (max-width:640px){.tbl .show-s{display:block}}
@@ -530,7 +528,8 @@ main:focus{outline:none}
   .circ{min-width:540px}
 }
 @media (prefers-reduced-motion:reduce){
-  .word .qg,.word .qw,.page .sh h1,.word.sup .qg{animation:none}
+  .word:not(.qx) .qw,.page .sh h1:not(.qx){animation:none}
+  .qt,.qt-dot::after{transition:none;animation:none}
 }
 
 /* the X link, as its logo */
@@ -552,26 +551,46 @@ a.xl:hover{border-color:var(--laser2);color:#fff}
 .w-grid dd{margin:6px 0 0;font:400 26px/1.15 var(--serif);font-variant-numeric:tabular-nums}
 .ctl .hold{margin-top:36px}
 
-/* the coin card in the hero: icon, ticker, copy, chart; squared like the rest of the site */
-.ca{margin-top:36px}
-.cacard{display:inline-flex;align-items:center;gap:14px;max-width:100%;padding:10px;border:1px solid var(--line2);border-radius:2px;
-  background:linear-gradient(180deg,rgba(28,22,56,.7),rgba(15,12,29,.7));box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
-.cc-i{width:44px;height:44px;flex:none;border-radius:2px;background:#120E25;box-shadow:0 0 0 1px var(--line2)}
-.cc-n{font:400 26px/1 var(--serif);color:var(--silver);padding:0 10px 0 2px;white-space:nowrap}
+/* the coin in the hero: one quiet button, the ticker and Copy CA */
+.ca{margin-top:34px}
+.cacard{display:inline-flex;align-items:center;gap:11px;height:44px;padding:0 15px 0 8px;border:1px solid var(--line2);border-radius:2px;
+  background:rgba(18,14,37,.55);color:var(--silver);font:inherit;cursor:pointer;transition:border-color .2s,background .2s}
+.cacard:hover{border-color:rgba(188,169,255,.55);background:rgba(28,22,56,.75)}
+.cacard:focus-visible{outline:2px solid var(--laser2);outline-offset:3px}
+.cacard[aria-disabled="true"]{cursor:default;pointer-events:none;padding-right:16px}
+.cc-i{width:26px;height:26px;flex:none;border-radius:2px}
+.cc-n{font:400 19px/1 var(--serif);letter-spacing:.01em;white-space:nowrap}
 .cc-n:empty{display:none}
-.cc-b{display:inline-flex;align-items:center;gap:9px;height:44px;padding:0 20px;border:1px solid var(--line2);border-radius:2px;background:transparent;
-  color:var(--silver);font:500 15px var(--sans);text-decoration:none;cursor:pointer;white-space:nowrap;transition:background .2s,border-color .2s}
-#copyCa{background:var(--silver);color:#0B0916;border-color:var(--silver)}
-.cc-b:hover{border-color:var(--laser2)}
-#copyCa:hover{background:#fff}
-.cc-b[aria-disabled="true"]{opacity:.45;pointer-events:none}
-.cc-b svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-@media (max-width:640px){
-  .cacard{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);gap:10px;width:100%}
-  .cc-n{grid-column:2 / -1;font-size:24px}
-  .cc-b{justify-content:center}
-  #copyCa{grid-column:1 / 3}
-}
+.cc-k{display:inline-flex;align-items:center;gap:7px;height:20px;padding-left:12px;border-left:1px solid var(--line2);font:500 13px/1 var(--sans);color:var(--haze);white-space:nowrap;transition:color .2s}
+.cc-n:empty + .cc-k{padding-left:0;border-left:0}
+.cacard:hover .cc-k{color:var(--silver)}
+.cacard.done .cc-k{color:var(--gold)}
+.cacard[aria-disabled="true"] .cc-k{display:none}
+.cc-k svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 /* the clock and the pot, labelled larger */
 .readout .ro-l{font-size:17px;color:var(--silver);opacity:.85}
 @media (max-width:860px){.readout .ro-l{font-size:15px}}
+
+/* holders: every wallet as a point of light round the pot (fx.js) */
+.cloud{margin:0 0 56px}
+.cloud-cv{position:relative;height:clamp(230px,32vw,420px);margin-top:-12px}
+.cloud canvas{position:absolute;inset:0;width:100%;height:100%}
+.cloud .tip{top:0}
+.cloud figcaption{margin-top:12px;font-size:13px;line-height:1.5;color:var(--haze);max-width:62ch}
+
+/* a draw landing, on whatever page you're on: a ring of light across the screen and a note */
+.qt{position:fixed;left:20px;bottom:20px;z-index:40;display:flex;align-items:center;gap:12px;max-width:min(470px,calc(100vw - 40px));padding:10px 8px 10px 16px;border:1px solid rgba(243,197,110,.45);border-radius:2px;background:rgba(18,14,36,.95);box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:14.5px;line-height:1.4;color:var(--silver);opacity:0;transform:translateY(12px);transition:opacity .35s,transform .35s}
+.qt.on{opacity:1;transform:none}
+.qt[hidden]{display:none}
+.qt b{font:400 17px/1.2 var(--serif);color:var(--gold)}
+.qt .mono{font-family:var(--mono);font-size:13.5px}
+.qt a{color:var(--gold);text-underline-offset:4px;white-space:nowrap}
+.qt-x{flex:none;width:30px;height:30px;border:0;background:none;color:var(--haze);font:400 20px/1 var(--sans);cursor:pointer}
+.qt-x:hover{color:var(--silver)}
+.qt-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px rgba(243,197,110,.8)}
+.qt-dot::after{content:"";position:absolute;inset:-6px;border:1px solid rgba(243,197,110,.7);border-radius:50%;animation:qtp 1.6s ease-out infinite}
+@keyframes qtp{from{transform:scale(.4);opacity:1}to{transform:scale(2.4);opacity:0}}
+.qburst{position:fixed;inset:0;z-index:39;pointer-events:none;animation:qburst 1.5s cubic-bezier(.2,.7,.2,1) both;
+  background:radial-gradient(circle at var(--bx,50%) var(--by,50%),rgba(243,197,110,0) calc(var(--vr) - 140px),rgba(243,197,110,.1) calc(var(--vr) - 10px),rgba(255,236,200,.7) calc(var(--vr) - 1px),rgba(255,236,200,.7) var(--vr),rgba(243,197,110,0) calc(var(--vr) + 18px))}
+@keyframes qburst{from{--vr:0px;opacity:1}to{--vr:var(--bR,150vmax);opacity:0}}
+@media (max-width:640px){.qt{left:12px;right:12px;bottom:84px;max-width:none}}

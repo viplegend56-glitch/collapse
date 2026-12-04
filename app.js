@@ -7,6 +7,8 @@
 (() => {
   'use strict';
   const Pick = window.Pick;
+  const NOFX = { uncertain() {}, destroy() {} };
+  const FX = window.QFX || { condense: () => NOFX, cloud: () => null };   // fx.js: the particles and the holders' cloud
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -443,8 +445,7 @@
     setText(byId('psiTxt'), txt);
     psi.classList.toggle('gold', tone === 'gold');
     psi.classList.toggle('idle', tone === 'idle');
-    const h1 = byId('h1');
-    if (h1) h1.classList.toggle('sup', sup && !still);
+    wm.uncertain(sup && !still);
   }
 
   let lastSlot = 0, burstTimer = null;
@@ -910,6 +911,14 @@
     let shown = 50, q = '', hoverI = -1, cumH = [], dead = false, lastTable = '';
     const share = (h, L) => Number((h.tickets * 100000000n) / (L.total || 1n)) / 1e8;
     const amp = (p) => { const a = Math.sqrt(p); return a >= 0.995 ? '1' : a >= 0.1 ? a.toFixed(2) : a.toFixed(3); };
+    // the cloud: every wallet round the pot. Pointing at one names it; clicking it finds it in the list.
+    const cloud = FX.cloud(byId('hCloud'), byId('hCloudTip'), {
+      label: (h) => '#' + h.rank + '   ' + short(h.owner) + (LIVE ? '   ' + pct(share(h, LIVE)) + ' a draw' : ''),
+      onPick: (h) => {
+        find.value = h.owner; q = h.owner; shown = 50; render();
+        byId('hFindBox').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      },
+    });
     function paint() { if (LIVE && LIVE.rows.length && !byId('hSpec').hidden) cumH = paintStrip(cv, { holders: LIVE.rows, total: LIVE.total }, null, hoverI); }
     find.addEventListener('input', () => { q = find.value.trim(); shown = 50; render(); });
     more.addEventListener('click', () => { shown += 250; render(); });
@@ -940,6 +949,8 @@
       setText(byId('hMeta'), meta);
       byId('hSpec').hidden = !rows.length;
       byId('hFindBox').hidden = !rows.length;
+      byId('hCloudBox').hidden = !rows.length || !cloud;
+      if (cloud && rows.length) cloud.setData(rows, L.total, L.at);
       setText(byId('hTapeR'), L && rows.length ? fmt(tok(L.total)) + ' tickets' : '');
       // the list
       const box = byId('hList');
@@ -948,6 +959,7 @@
       else if (!rows.length) table = '<p class="empty">No wallet holds ' + min + '+ yet. The first one to does, at once.</p>';
       else {
         const exact = ADDR.test(q) ? L.byOwner.get(q) : null, list = q ? rows.filter((h) => h.owner.includes(q)) : rows, top = share(rows[0], L);
+        if (cloud) cloud.mark(exact ? exact.owner : null);
         if (q && ADDR.test(q)) setText(byId('hFound'), exact ? '#' + exact.rank + ' of ' + fmt(rows.length) + ': ' + pct(share(exact, L)) + ' a draw, about ' + pct(daily(share(exact, L))) + ' a day.' : 'Not in the next draw. It needs ' + min + '+ tokens, in a wallet; pools, the bonding curve, the pot and excluded wallets never enter.');
         else setText(byId('hFound'), q ? plural(list.length, 'match', 'matches') + '.' : '');
         table = !list.length ? '' : '<table class="tbl"><thead><tr><th class="n">#</th><th>Wallet</th><th class="r">Tokens</th><th class="r hide-s">Held</th><th class="r hide-s">Bonus</th><th class="r hide-m">Tickets</th><th class="r">Chance per draw</th></tr></thead><tbody>'
@@ -978,7 +990,7 @@
       setText(byId('hOut'), out);
       paint();
     }
-    return { render, stop() { dead = true; ro.disconnect(); } };
+    return { render, stop() { dead = true; ro.disconnect(); if (cloud) cloud.stop(); } };
   }
 
   // ---- words that come from the settings
@@ -1010,7 +1022,8 @@
     if (!c.mint) return;
     const b = e.currentTarget, el = b.id === 'copyCa' ? byId('caKey') : b, was = el.textContent;
     try { await navigator.clipboard.writeText(c.mint); el.textContent = 'Copied'; } catch (_) { el.textContent = 'Select it'; }
-    setTimeout(() => { el.textContent = was; }, 1500);
+    b.classList.add('done');
+    setTimeout(() => { el.textContent = was; b.classList.remove('done'); }, 1500);
   }
 
   // ---- re-run a measurement
@@ -1154,7 +1167,7 @@
   const hashId = () => decodeURIComponent(location.hash.slice(1)).replace(/^check-?/, '');
 
   // ---- each page's parts start when the page is shown and stop when another one replaces it
-  let plate = NOWAVE, odds = NOODDS, how = NOHOW, hp = NOHP, cleanups = [];
+  let plate = NOWAVE, odds = NOODDS, how = NOHOW, hp = NOHP, cleanups = [], wm = NOFX, heads = [];
   const later = (f) => cleanups.push(f);
   function feedWave() {   // the hero's wave is the newest sealed list, or before the first one, the live list
     const newest = drawsList()[0], p = plate;
@@ -1177,6 +1190,9 @@
     odds = byId('oddsIn') ? makeOdds() : NOODDS;
     how = byId('howCv') ? makeHow() : NOHOW;
     hp = byId('hList') ? makeHolders() : NOHP;
+    // the wordmark and each page's heading come in as points collapsing into the letters
+    wm = byId('h1') ? FX.condense(byId('h1'), { kind: 'word', quick: !first }) : NOFX;
+    heads = $$('.page .sh h1').map((h) => FX.condense(h, { kind: 'title' }));
     const cc = byId('copyCa');
     if (cc) cc.addEventListener('click', copyCa);
     if (byId('lastBody')) { const ro = new ResizeObserver(() => paintTape()); ro.observe(byId('lastBody')); later(() => ro.disconnect()); }
@@ -1206,8 +1222,9 @@
   }
   function unmount() {
     for (const f of cleanups.splice(0)) { try { f(); } catch (_) { /* already gone */ } }
-    plate.stop(); how.stop(); hp.stop();
-    plate = NOWAVE; odds = NOODDS; how = NOHOW; hp = NOHP;
+    plate.stop(); how.stop(); hp.stop(); wm.destroy();
+    heads.forEach((h) => h.destroy());
+    plate = NOWAVE; odds = NOODDS; how = NOHOW; hp = NOHP; wm = NOFX; heads = [];
     checkRun++;
   }
 
@@ -1257,7 +1274,15 @@
     const m = document.querySelector('main');
     if (m) m.focus({ preventScroll: true });
   }
-  async function go(href, push, y) {
+  // The switch: the old page falls back into the point that was clicked and the new one opens out of
+  // it behind a ring of light (CSS ::view-transition-*). Keys and back/forward open from the middle.
+  function aim(from) {
+    const w = window.innerWidth, h = window.innerHeight, x = clamp(from ? from.x : w / 2, 0, w), y = clamp(from ? from.y : h * 0.4, 0, h), st = document.documentElement.style;
+    st.setProperty('--vx', Math.round(x) + 'px');
+    st.setProperty('--vy', Math.round(y) + 'px');
+    st.setProperty('--vR', Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 60) + 'px');
+  }
+  async function go(href, push, y, from) {
     const u = new URL(href, location.href), path = norm(u.pathname), me = ++navId;
     if (push) history.replaceState(Object.assign({}, history.state, { y: window.scrollY }), '');
     const doc = await fetchPage(path);
@@ -1268,22 +1293,23 @@
       try { swap(doc, path); jump(y); }
       catch (e) { console.error(e); location.reload(); }
     };
-    if (document.startViewTransition && !still) document.startViewTransition(run);
+    if (document.startViewTransition && !still) { aim(from); document.startViewTransition(run); }
     else run();
   }
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target.closest && e.target.closest('a[href]'), u = ours(a);
     if (!u) return;
-    const path = norm(u.pathname);
+    const path = norm(u.pathname), ar = a.getBoundingClientRect();
+    const from = e.detail > 0 && (e.clientX || e.clientY) ? { x: e.clientX, y: e.clientY } : { x: ar.left + ar.width / 2, y: ar.top + ar.height / 2 };
     if (path === curPath) {
       if (u.hash) return;                            // a hash on this page: the browser handles it
       e.preventDefault();
-      if (location.hash) go(u.href, true);           // back to the plain page (e.g. the latest draw on /verify)
+      if (location.hash) go(u.href, true, undefined, from);   // back to the plain page (e.g. the latest draw on /verify)
       else window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
     } else {
       e.preventDefault();
-      go(u.href, true);
+      go(u.href, true, undefined, from);
     }
     const mn = $('details.menu');
     if (mn) mn.open = false;
@@ -1298,6 +1324,47 @@
     go(location.href, false, e.state && e.state.y);
   });
 
+  // ---- a draw that lands while you're on another page (or scrolled past the hero): a ring of light
+  // across the screen from a short note saying who it collapsed to. Test draws say so.
+  let noteTimer = 0;
+  function hideNote() {
+    const el = byId('qToast');
+    if (!el) return;
+    el.classList.remove('on');
+    setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 400);
+  }
+  function announce(d) {
+    if (!d || !d.winners || !d.winners[0]) return;
+    const pill = byId('pill');
+    if (byId('top') && !(pill && pill.classList.contains('on'))) return;   // the hero is in view and shows it already
+    let el = byId('qToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'qToast'; el.className = 'qt'; el.hidden = true;
+      el.setAttribute('role', 'status');
+      el.addEventListener('click', (e) => { if (e.target.closest('.qt-x')) hideNote(); });
+      document.body.appendChild(el);
+    }
+    const who = '<span class="mono">' + esc(short(d.winners[0].owner)) + '</span>';
+    el.innerHTML = '<span class="qt-dot" aria-hidden="true"></span><span>'
+      + (d.test ? '<b>Test draw.</b> Winner set by hand: ' + who + '.' : '<b>Collapsed.</b> ' + who + (d.prizeLamports ? ' takes ' + sol(d.prizeLamports) + ' SOL.' : ' wins this draw.'))
+      + ' <a href="/verify#' + encodeURIComponent(d.id) + '">Verify</a></span><button class="qt-x" type="button" aria-label="Dismiss">×</button>';
+    el.hidden = false;
+    requestAnimationFrame(() => el.classList.add('on'));
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(hideNote, 12000);
+    if (still) return;
+    const r = el.querySelector('.qt-dot').getBoundingClientRect(), w = window.innerWidth, h = window.innerHeight, x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const b = document.createElement('div');
+    b.className = 'qburst';
+    b.setAttribute('aria-hidden', 'true');
+    b.style.setProperty('--bx', x + 'px');
+    b.style.setProperty('--by', y + 'px');
+    b.style.setProperty('--bR', Math.ceil(Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 160) + 'px');
+    document.body.appendChild(b);
+    setTimeout(() => b.remove(), 1700);
+  }
+
   // ---- load and keep fresh
   let loading = false, firstLoad = true;
   async function load() {
@@ -1307,7 +1374,7 @@
       const r = await getState();
       if (r.j) { S = r.j; net = 'ok'; } else net = r.status;
       const last = lastDrawn();
-      if (last && prevLastId && last.id !== prevLastId) { showLastUntil = (last.drawnAt || Date.now()) + 180000; clearInterval(burstTimer); }
+      if (last && prevLastId && last.id !== prevLastId) { showLastUntil = (last.drawnAt || Date.now()) + 180000; clearInterval(burstTimer); announce(last); }
       if (firstLoad && last && !still && byId('top')) intro = { from: Date.now() + 2600, until: Date.now() + 9000 };
       if (last) prevLastId = last.id;
       feedWave();
@@ -1332,6 +1399,11 @@
     const h = decodeURIComponent(location.hash.slice(1));
     const to = h === 'check' || h.startsWith('check-') ? '/verify' + (h.length > 6 ? '#' + h.slice(6) : '') : { odds: '/odds', how: '/how', obs: '/draws', proof: '/how', faq: '/how', holders: '/holders' }[h];
     if (to) { location.replace(to); return; }
+  }
+  if (document.startViewTransition && !still && !byId('vtRing')) {
+    const vr = document.createElement('div');
+    vr.id = 'vtRing'; vr.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(vr);
   }
   pages.set(curPath, Promise.resolve(document.cloneNode(true)));   // this page as it arrived, for coming back to it
   history.replaceState(Object.assign({}, history.state, { y: window.scrollY }), '');

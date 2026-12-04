@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=13">
+<link rel="stylesheet" href="/style.css?v=15">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -39,6 +39,10 @@
     <div class="wrap">
       <header class="sh"><span class="ket" aria-hidden="true">all</span><h1 id="holdersH">Superposition.<em>Every wallet in the next draw, and its odds.</em></h1></header>
       <div class="in">
+        <figure class="cloud" id="hCloudBox" hidden>
+          <div class="cloud-cv"><canvas id="hCloud" role="img" aria-label="Every wallet in the next draw as a point of light round the pot: the nearer the middle and the brighter, the better its odds."></canvas><div class="tip" id="hCloudTip" hidden></div></div>
+          <figcaption>Every wallet in the next draw, orbiting the pot. Nearer the middle and brighter means better odds. Point at a wallet, or tap it, to see whose it is. Click it, or tap again, to find it in the list.</figcaption>
+        </figure>
         <dl class="h-stats">
           <div><dt>In the next draw</dt><dd id="hN">—</dd></div>
           <div><dt>Tickets</dt><dd id="hT">—</dd></div>
@@ -86,7 +90,8 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=13"></script>
-<script src="/app.js?v=13"></script>
+<script src="/pick.js?v=15"></script>
+<script src="/fx.js?v=15"></script>
+<script src="/app.js?v=15"></script>
 </body>
 </html>

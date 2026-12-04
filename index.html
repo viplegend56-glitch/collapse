@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=13">
+<link rel="stylesheet" href="/style.css?v=15">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -42,15 +42,14 @@
     <div class="wrap hero-in">
       <div>
         <p class="psi fade-in" id="psi"><span class="dot" aria-hidden="true"></span><span class="m" aria-hidden="true">|𝜓⟩</span><span id="psiTxt" aria-live="polite">Reading the wave…</span></p>
-        <h1 class="word" id="h1"><span class="sr">Collapse</span><span class="qs" aria-hidden="true"><span class="qg a"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span><span class="qg b"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span><span class="qw"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span></span></h1>
+        <h1 class="word" id="h1"><span class="sr">Collapse</span><span class="qw" aria-hidden="true"><img class="hc" src="/brand/collapse-mark.svg" alt="">ollapse</span></h1>
         <p class="sub fade-in d2" id="heroSub"><span>Every 30 minutes,</span> <span>one holder takes the pot.</span></p>
         <div class="ca fade-in d3">
-          <div class="cacard">
-            <img class="cc-i" src="/brand/collapse-icon.svg" alt="" width="42" height="42">
+          <button class="cacard" type="button" id="copyCa" aria-disabled="true" aria-label="Copy the contract address">
+            <img class="cc-i" src="/brand/collapse-icon.svg" alt="" width="26" height="26">
             <b class="cc-n" id="caText">CA soon</b>
-            <button class="cc-b" type="button" id="copyCa" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2"/></svg><span id="caKey">Copy CA</span></button>
-            <a class="cc-b" id="chart" href="#" target="_blank" rel="noopener" aria-disabled="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13.5V9M8 13.5V3M13 13.5V6.5"/></svg>Chart</a>
-          </div>
+            <span class="cc-k"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2"/></svg><span id="caKey">Copy CA</span></span>
+          </button>
         </div>
       </div>
       <div class="readout fade-in d3" aria-live="off">
@@ -105,7 +104,8 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=13"></script>
-<script src="/app.js?v=13"></script>
+<script src="/pick.js?v=15"></script>
+<script src="/fx.js?v=15"></script>
+<script src="/app.js?v=15"></script>
 </body>
 </html>
