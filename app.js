@@ -88,7 +88,8 @@
   // central band, the rest spread outwards. A draw collapses the plate to the winner's line.
   const plate = (() => {
     const hero = $('#top'), cv = $('#plate'), fx = $('#plateFx'), tip = $('#plateTip'), mark = $('#plateMark');
-    const g = cv.getContext('2d'), gx = fx.getContext('2d'), Y0 = 0.35;
+    const g = cv.getContext('2d'), gx = fx.getContext('2d');
+    let Y0 = 0.3;   // the beam's height on the plate: halfway between the header and the words, set in size()
     let W = 0, H = 0, dpr = 1, seen = true, running = false, prev = 0, fadeAcc = 0, build = 0, measuring = false;
     let slots = null, cum = null, total = 0, byX = null, list = null, listId = null;
     let c = 0, target = 0, winX = 0.5, want = null, ring = -1, hover = null;
@@ -265,11 +266,16 @@
       placeMark(); hideTip(); kick();
     }
     function release() { want = null; if (target !== 0) { target = 0; rebuild(1300); } }
+    function aim() {
+      const top = $('#psi').getBoundingClientRect().top - hero.getBoundingClientRect().top;
+      if (H) Y0 = clamp((96 + top) / 2 / H, 0.14, 0.4);
+    }
     function size() {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = hero.clientWidth, h = hero.clientHeight;
+      aim();
       if (w === W && h === H) return;
-      W = w; H = h;
+      W = w; H = h; aim();
       for (const k of [cv, fx]) { k.width = Math.round(W * dpr); k.height = Math.round(H * dpr); }
       if (want && target) placeMark();
       rebuild(1600);
@@ -293,7 +299,7 @@
     new ResizeObserver(size).observe(hero);
     new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) kick(); }).observe(hero);
     document.addEventListener('visibilitychange', kick);
-    return { setData, collapseTo, release, kick, setMeasuring: (on) => { measuring = on; }, get id() { return listId; } };
+    return { setData, collapseTo, release, kick, relayout: () => { aim(); if (want && target) placeMark(); }, setMeasuring: (on) => { measuring = on; }, get id() { return listId; } };
   })();
 
   // ---- the hero's words, the clock and the pill
@@ -981,6 +987,7 @@
     h.style.fontSize = '';
     let fs = parseFloat(getComputedStyle(h).fontSize);
     while (h.scrollWidth > h.clientWidth + 1 && fs > 40) { fs -= 2; h.style.fontSize = fs + 'px'; }
+    plate.relayout();
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitHead(); $('#top').classList.add('ready'); });
   setTimeout(() => $('#top').classList.add('ready'), 900);
