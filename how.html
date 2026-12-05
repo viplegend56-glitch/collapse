@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=20">
+<link rel="stylesheet" href="/style.css?v=21">
 <script>try{if(localStorage.getItem('cl-motion')==='on')document.documentElement.classList.add('motion')}catch(e){}</script>
 </head>
 <body>
@@ -39,21 +39,15 @@
   <section class="sec" aria-labelledby="howH">
     <div class="wrap">
       <header class="sh"><span class="ket" aria-hidden="true">how</span><h1 id="howH">Nobody picks.<em>Not even us.</em></h1></header>
-      <div class="circ-row in">
-        <svg class="circ" id="circ" viewBox="0 0 960 172" role="img" aria-label="The draw as a quantum circuit: the holders' state is sealed and fingerprinted, drand's roll controls the measurement, and the result is paid.">
-          <text class="wl" x="6" y="66"><tspan class="m">|𝜓⟩</tspan></text>
-          <text class="wl s" x="6" y="140">drand</text>
-          <path class="w" d="M66 58H120M210 58H270M400 58H580M74 134H430M520 134H615"/>
-          <path class="w2" d="M612 134V83M618 134V83M650 55.5H730M650 60.5H730M820 55.5H852M820 60.5H852"/>
-          <circle class="ctl" cx="615" cy="134" r="5.5"/>
-          <g class="gate" data-step="0"><rect x="120" y="33" width="90" height="50" rx="3"/><text x="165" y="65">seal</text></g>
-          <g class="gate" data-step="1"><rect x="270" y="33" width="130" height="50" rx="3"/><text class="mono" x="335" y="64">sha-256</text></g>
-          <g class="gate" data-step="2"><rect x="430" y="109" width="90" height="50" rx="3"/><text x="475" y="141">roll</text></g>
-          <g class="gate meas" data-step="3"><rect x="580" y="33" width="70" height="50" rx="3"/><path class="meter" d="M595 71a20 20 0 0 1 40 0M615 71l13-24"/></g>
-          <g class="gate" data-step="4"><rect x="730" y="33" width="90" height="50" rx="3"/><text x="775" y="65">pay</text></g>
-          <text class="wl out" x="860" y="63" id="circOut"><tspan class="m">|</tspan>winner<tspan class="m">⟩</tspan></text>
-        </svg>
-        <p class="circ-cap">The same five steps, drawn as a quantum circuit: the holders’ state goes in on the top wire, drand’s roll controls the measurement, and what it collapses to is paid.</p>
+      <div class="whl in">
+        <figure class="whl-fig">
+          <canvas id="wheelCv" role="img" aria-label="The last draw as a wheel: every holder is a slice as wide as their tickets, and the random roll stops on the winner's slice."></canvas>
+        </figure>
+        <div class="whl-txt">
+          <p class="whl-lead">Every holder gets a slice, sized by their tickets. One random roll lands on a spot, and whoever owns that slice wins.</p>
+          <p class="whl-v" id="wheelV"></p>
+          <button type="button" class="whl-re" id="wheelRe" hidden>Watch it again</button>
+        </div>
       </div>
       <div class="how in">
         <figure class="how-fig">
@@ -106,8 +100,8 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=20"></script>
-<script src="/fx.js?v=20"></script>
-<script src="/app.js?v=20"></script>
+<script src="/pick.js?v=21"></script>
+<script src="/fx.js?v=21"></script>
+<script src="/app.js?v=21"></script>
 </body>
 </html>

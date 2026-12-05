@@ -632,11 +632,11 @@
     return { update };
   }
 
-  // ---- how a measurement works: five steps on a quantum circuit, and one drawing that changes with
-  // them. With a real draw it shows that draw's list, fingerprint, round, ticket and prize.
+  // ---- how a draw works: five steps, and one drawing that changes with them. With a real draw it
+  // shows that draw's list, fingerprint, round, ticket and prize.
   const NOHOW = { setData() {}, values() {}, stop() {} };
   function makeHow() {
-    const cv = byId('howCv'), lis = $$('#howSteps li'), gates = $$('#circ .gate'), g = cv.getContext('2d'), DUR = 3800;
+    const cv = byId('howCv'), lis = $$('#howSteps li'), g = cv.getContext('2d'), DUR = 3800;
     let W = 0, H = 0, dpr = 1, step = 0, t0 = 0, seen = false, running = false, dead = false, autoAt = 0, pausedUntil = 0, data = null;
     const SYN = (() => {
       let s = 11;
@@ -660,11 +660,9 @@
     }
     function values(d, h) {
       const v = (i, html) => setHtml(byId('hv' + i), html);
-      const out = byId('circOut');
       if (!d) {
         const w = live() ? 'Fills in after the first draw.' : 'Fills in with each real draw after launch.';
         for (let i = 0; i < 5; i++) v(i, i ? '' : w);
-        setHtml(out, '<tspan class="m">|</tspan>winner<tspan class="m">⟩</tspan>');
         return;
       }
       const w = d.winners[0];
@@ -673,7 +671,6 @@
       v(2, d.round != null ? 'drand round ' + fmt(d.round) : 'waiting for the round');
       v(3, (w.ticket != null && w.of ? 'ticket ' + compact(tok(w.ticket)) + ' of ' + compact(tok(w.of)) + ', ' : '') + esc(short(w.owner)));
       v(4, w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, ' : '') + 'payout pending');
-      setHtml(out, '<tspan class="m">|</tspan>' + esc(short(w.owner)) + '<tspan class="m">⟩</tspan>');
     }
     function size() {
       if (dead) return;
@@ -686,7 +683,6 @@
       step = (i + 5) % 5; t0 = performance.now(); autoAt = t0 + DUR;
       if (user) pausedUntil = t0 + 12000;
       lis.forEach((li, j) => { li.classList.toggle('on', j === step); li.classList.toggle('auto', j === step && !still && !user); });
-      gates.forEach((x) => x.classList.toggle('on', +x.dataset.step === step));
       kick();
     }
     function kick() { if (dead) return; if (still) return draw(performance.now() + 5000); if (!running && seen) { running = true; requestAnimationFrame(frame); } }
@@ -775,7 +771,6 @@
       }
     }
     lis.forEach((li, i) => li.querySelector('button').addEventListener('click', () => go(i, true)));
-    gates.forEach((x) => x.addEventListener('click', () => go(+x.dataset.step, true)));
     const ro = new ResizeObserver(size);
     ro.observe(cv);
     const io = new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) go(step, false); }, { threshold: 0.25 });
@@ -783,6 +778,131 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!dead) draw(performance.now()); });
     go(0, false);
     return { setData, values, stop() { dead = true; ro.disconnect(); io.disconnect(); } };
+  }
+
+  // ---- how it picks, as a wheel: the last real draw's list, every holder a slice as wide as their
+  // tickets, in the list's order, so ticket t sits t / (all tickets) of the way round. It spins once
+  // when it comes into view and stops with the winning ticket under the pointer. Before the first
+  // draw it shows an example, and says so.
+  const NOWHEEL = { setData() {}, stop() {} };
+  function makeWheel() {
+    const cv = byId('wheelCv'), g = cv.getContext('2d'), re = byId('wheelRe'), note = byId('wheelV');
+    const off = document.createElement('canvas'), og = off.getContext('2d'), TAU = 2 * Math.PI, SPIN = 3800;
+    const PAL = ['rgba(188,169,255,.9)', 'rgba(142,108,255,.75)', 'rgba(188,169,255,.45)'];
+    const EX = (() => {   // made-up holders for the example
+      let s = 7;
+      const r = () => (s = (s * 16807) % 2147483647) / 2147483647, f = [];
+      for (let i = 0; i < 26; i++) f.push(0.25 + 3 * Math.pow(r(), 2.2));
+      const tot = f.reduce((a, v) => a + v, 0), cum = [0];
+      for (const v of f) cum.push(cum[cum.length - 1] + v / tot);
+      cum[cum.length - 1] = 1;
+      return { cum, win: 9, at: cum[9] + (cum[10] - cum[9]) * 0.4, who: null };
+    })();
+    let D = EX, W = 0, dpr = 1, dead = false, seen = false, ready = false, played = false, run = false;
+    let phase = still ? 'done' : 'idle', t0 = 0, doneAt = -1e9, last = -1, knockAt = -1e9;
+    const R = () => ({ c: W / 2, r1: W * 0.44, r0: W * 0.31 });
+    const end = () => TAU * (4 - D.at);   // three turns, then the landing spot under the pointer
+    const rot = (t) => (phase === 'idle' ? 0 : phase === 'done' ? end() : end() * (1 - Math.pow(1 - clamp((t - t0) / SPIN, 0, 1), 4)));
+    const under = (phi) => stripAt(D.cum, (((-phi / TAU) % 1) + 1) % 1);
+    function paintOff() {   // the wheel itself, drawn once and turned each frame
+      const S = Math.round(W * dpr), c = S / 2, r1 = S * 0.44, r0 = S * 0.31, n = D.cum.length - 1;
+      if (!S) return;
+      off.width = S; off.height = S;
+      og.clearRect(0, 0, S, S);
+      for (let i = 0; i < n; i++) {
+        let a0 = D.cum[i] * TAU, a1 = D.cum[i + 1] * TAU;
+        if (a1 - a0 > 0.03) { a0 += 0.005; a1 -= 0.005; }   // a hairline between slices wide enough to keep one
+        if (a1 <= a0) continue;
+        og.fillStyle = PAL[i % 3];
+        og.beginPath(); og.arc(c, c, r1, a0 - Math.PI / 2, a1 - Math.PI / 2); og.arc(c, c, r0, a1 - Math.PI / 2, a0 - Math.PI / 2, true); og.closePath(); og.fill();
+      }
+    }
+    function slice(k, phi, r0, r1) {
+      const { c } = R(), a0 = D.cum[k] * TAU + phi - Math.PI / 2, a1 = Math.max(D.cum[k + 1] * TAU + phi - Math.PI / 2, a0 + 0.006);
+      g.beginPath(); g.arc(c, c, r1, a0, a1); g.arc(c, c, r0, a1, a0, true); g.closePath();
+    }
+    function draw(t) {
+      if (!W) return;
+      const { c, r1, r0 } = R(), phi = rot(t), q = phase === 'done' ? clamp((t - doneAt) / 500, 0, 1) : 0;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, W);
+      g.save(); g.translate(c, c); g.rotate(phi); g.drawImage(off, -c, -c, W, W); g.restore();
+      const k = under(phi);
+      if (phase === 'spin') {   // the slice at the pointer lights up as it goes by
+        if (k !== last) { if (last >= 0) knockAt = t; last = k; }
+        g.fillStyle = 'rgba(255,255,255,.5)'; slice(k, phi, r0, r1); g.fill();
+      }
+      if (q > 0) {   // stopped: the rest dims and the winning slice turns gold
+        g.fillStyle = 'rgba(11,9,22,' + (0.55 * q).toFixed(3) + ')';
+        g.beginPath(); g.arc(c, c, r1 + 1, 0, TAU); g.arc(c, c, r0 - 1, TAU, 0, true); g.fill();
+        g.save(); g.shadowColor = C.gold; g.shadowBlur = 22 * q; g.fillStyle = C.gold; slice(D.win, phi, r0 - 3 * q, r1 + 9 * q); g.fill(); g.restore();
+      }
+      // the pointer, knocked a little by every slice edge that passes it
+      const kn = phase === 'spin' ? 0.3 * Math.exp(-(t - knockAt) / 70) : 0;
+      g.save(); g.translate(c, c - r1 - W * 0.032); g.rotate(-kn);
+      g.fillStyle = C.gold; g.beginPath(); g.moveTo(-W * 0.028, -W * 0.018); g.lineTo(W * 0.028, -W * 0.018); g.lineTo(0, W * 0.046); g.closePath(); g.fill();
+      g.restore();
+      if (q > 0) {   // the middle: whose slice it is
+        g.globalAlpha = q; g.textAlign = 'center'; g.textBaseline = 'middle';
+        if (D.who) {
+          g.font = Math.round(W * 0.052) + 'px ' + F.mono; g.fillStyle = C.gold; g.fillText(short(D.who), c, c - W * 0.02);
+          g.font = Math.round(W * 0.036) + 'px ' + F.sans; g.fillStyle = C.haze; g.fillText('won', c, c + W * 0.052);
+        } else { g.font = 'italic ' + Math.round(W * 0.06) + 'px ' + F.serif; g.fillStyle = C.haze; g.fillText('example', c, c); }
+        g.globalAlpha = 1;
+      }
+    }
+    function frame(t) {
+      if (dead) { run = false; return; }
+      if (phase === 'spin' && t - t0 >= SPIN) { phase = 'done'; doneAt = t; if (re) re.hidden = false; }
+      draw(t);
+      if (phase === 'spin' || (phase === 'done' && t - doneAt < 600)) requestAnimationFrame(frame);
+      else run = false;
+    }
+    function play() {
+      if (dead) return;
+      if (still) { draw(performance.now()); return; }   // no spin: straight to where it stopped
+      phase = 'spin'; t0 = performance.now(); last = -1; played = true;
+      if (re) re.hidden = true;
+      if (!run) { run = true; requestAnimationFrame(frame); }
+    }
+    function setData(d, h) {
+      const w = d && d.winners && d.winners[0];
+      if (!d || !h || !h.holders.length || !w || w.ticket == null) {
+        D = EX;
+        setText(note, d ? 'The last draw’s list didn’t load, so this is an example with made-up holders.'
+          : 'An example with made-up holders. ' + (live() ? 'After the first draw, this shows the real one.' : 'After launch, this shows the last real draw.'));
+      } else {
+        const hs = h.holders, tot = h.total || 1n, cum = new Array(hs.length + 1);
+        let acc = 0n;
+        cum[0] = 0;
+        for (let i = 0; i < hs.length; i++) { acc += hs[i].tickets; cum[i + 1] = Number((acc * 1000000n) / tot) / 1e6; }
+        const f = Number((BigInt(w.ticket) * 1000000n + 500000n) / tot) / 1e6;   // the middle of the winning ticket
+        let win = hs.findIndex((x) => x.owner === w.owner);
+        if (win < 0) win = stripAt(cum, f);
+        const pad = (cum[win + 1] - cum[win]) * 0.02;
+        D = { cum, win, at: clamp(f, cum[win] + pad, cum[win + 1] - pad), who: w.owner };
+        setText(note, 'This is the last draw: ' + fmt(d.holders) + ' holders, ' + compact(tok(h.total)) + ' tickets. The roll landed on ticket ' + compact(tok(w.ticket)) + ', in ' + short(w.owner) + '’s slice.');
+      }
+      ready = true; played = false; phase = still ? 'done' : 'idle';
+      if (re) re.hidden = true;
+      paintOff();
+      if (seen) play(); else draw(performance.now());
+    }
+    function size() {
+      if (dead) return;
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = cv.clientWidth;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
+      paintOff(); draw(performance.now());
+    }
+    const again = () => { if (ready) play(); };
+    if (re) re.addEventListener('click', again);
+    cv.addEventListener('click', again);
+    const ro = new ResizeObserver(size);
+    ro.observe(cv);
+    const io = new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen && ready && !played) play(); }, { threshold: 0.45 });
+    io.observe(cv);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!dead) draw(performance.now()); });
+    return { setData, stop() { dead = true; ro.disconnect(); io.disconnect(); } };
   }
 
   // ---- observations: the last collapse with its spectrum, then the log
@@ -868,11 +988,11 @@
     const d = lastReal(), key = d ? d.id + d.status : 'none', h0 = how;
     if (key === howKey) return;
     howKey = key;
-    if (!d) { how.setData(null); how.values(null); return; }
+    if (!d) { how.setData(null); how.values(null); wheel.setData(null); return; }
     how.values(d, null);
     const [h, full] = await Promise.all([holdersOf(d.id), fullDraw(d.id)]);
     if (howKey !== key || how !== h0) return;
-    how.setData(d, h, full); how.values(d, h);
+    how.setData(d, h, full); how.values(d, h); wheel.setData(d, h);
   }
   function paintTape() { const cv = byId('tapeCv'); if (cv && tape) cum = paintStrip(cv, tape.h, tape.owner, hoverIx); }
   function bindTape() {
@@ -1192,7 +1312,7 @@
   const hashId = () => decodeURIComponent(location.hash.slice(1)).replace(/^check-?/, '');
 
   // ---- each page's parts start when the page is shown and stop when another one replaces it
-  let plate = NOWAVE, odds = NOODDS, how = NOHOW, hp = NOHP, cleanups = [], wm = NOFX, heads = [];
+  let plate = NOWAVE, odds = NOODDS, how = NOHOW, wheel = NOWHEEL, hp = NOHP, cleanups = [], wm = NOFX, heads = [];
   const later = (f) => cleanups.push(f);
   function feedWave() {   // the hero's wave is the newest sealed list, or before the first one, the live list
     const newest = drawsList()[0], p = plate;
@@ -1214,6 +1334,7 @@
     plate = byId('wave') ? makeWave() : NOWAVE;
     odds = byId('oddsIn') ? makeOdds() : NOODDS;
     how = byId('howCv') ? makeHow() : NOHOW;
+    wheel = byId('wheelCv') ? makeWheel() : NOWHEEL;
     hp = byId('hList') ? makeHolders() : NOHP;
     // the wordmark and each page's heading come in as points collapsing into the letters
     wm = byId('h1') ? FX.condense(byId('h1'), { kind: 'word', quick: !first }) : NOFX;
@@ -1247,9 +1368,9 @@
   }
   function unmount() {
     for (const f of cleanups.splice(0)) { try { f(); } catch (_) { /* already gone */ } }
-    plate.stop(); how.stop(); hp.stop(); wm.destroy();
+    plate.stop(); how.stop(); wheel.stop(); hp.stop(); wm.destroy();
     heads.forEach((h) => h.destroy());
-    plate = NOWAVE; odds = NOODDS; how = NOHOW; hp = NOHP; wm = NOFX; heads = [];
+    plate = NOWAVE; odds = NOODDS; how = NOHOW; wheel = NOWHEEL; hp = NOHP; wm = NOFX; heads = [];
     checkRun++;
   }
 
