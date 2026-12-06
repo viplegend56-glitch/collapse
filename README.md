@@ -157,7 +157,7 @@ that is up to 48 payouts a day.
   browser.
 - The quantum is drawn, not claimed: the home page's wave is the holders' odds as a wavefunction
   (its height over a holder is the amplitude, its square the share of the tickets) and it collapses
-  onto each winner; `how` replays the last draw as a wheel, every holder a slice as wide as their tickets, stopping on the winning ticket; `holders` shows every wallet as a point
+  onto each winner; `how` walks through a draw's five steps with the last real draw's numbers; `holders` shows every wallet as a point
   orbiting the pot (nearer the middle and brighter means better odds). The randomness is drand's,
   and the site says so.
 - `fx.js` holds the effects: headings and the wordmark arrive as a wave of points that lands in the

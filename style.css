@@ -408,17 +408,6 @@ details summary{cursor:pointer}
 @keyframes qwait{from,to{opacity:0}}
 .word:not(.qx) .qw,.page .sh h1:not(.qx){animation:qwait 1.5s}
 
-/* how: the last draw as a wheel, above the steps */
-.whl{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:clamp(32px,6vw,88px);align-items:center;margin-bottom:clamp(48px,6vw,80px)}
-.whl-fig{margin:0}
-.whl-fig canvas{display:block;width:100%;aspect-ratio:1;cursor:pointer}
-.whl-lead{margin:0;max-width:24ch;font:400 clamp(22px,2.3vw,30px)/1.32 var(--serif);color:var(--silver)}
-.whl-v{margin:20px 0 0;max-width:48ch;font-size:15px;line-height:1.6;color:var(--haze)}
-.whl-v:empty{display:none}
-.whl-re{margin-top:22px;padding:0 0 2px;border:0;border-bottom:1px solid var(--line2);background:none;font:400 15px var(--sans);color:var(--silver);cursor:pointer;transition:border-color .2s}
-.whl-re:hover{border-color:var(--silver)}
-.whl-re[hidden]{display:none}
-
 /* home: the five ways in, each with its drawing */
 .go{grid-template-columns:repeat(5,minmax(0,1fr))}
 .go a{padding:40px 22px 46px}
@@ -496,8 +485,6 @@ main:focus{outline:none}
   .h-stats div:nth-child(n+3){border-top:1px solid var(--line)}
   .h-stats dd{font-size:25px}
   .born{float:none;display:block;margin-top:8px}
-  .whl{grid-template-columns:1fr;gap:28px}
-  .whl-fig{width:min(100%,340px);margin:0 auto}
 }
 @media (prefers-reduced-motion:reduce){
   html:not(.motion) .word:not(.qx) .qw,html:not(.motion) .page .sh h1:not(.qx){animation:none}
