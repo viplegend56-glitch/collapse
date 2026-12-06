@@ -48,7 +48,7 @@
   // each page's <meta name="api">). 404 means there is no API there; anything else that fails means it
   // isn't answering right now.
   const API = /^(localhost|127\.0\.0\.1|collapse\.test)$/.test(location.hostname) ? '' : ((document.querySelector('meta[name="api"]') || {}).content || '').replace(/\/+$/, '');
-  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, minHold: 200000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, sellRule: 'part', snapshotDays: 14, price: null, live: { mint: false }, draws: [] };
+  const DEFAULTS = { mint: null, pot: null, potLamports: null, drawEveryMin: 30, startAt: 0, minHold: 200000, decimals: 6, prizePercent: 100, winners: 1, xUrl: null, holdPerDay: 1, holdMax: 5, sellRule: 'part', snapshotDays: 14, price: null, live: { mint: false }, draws: [] };
   let S = null, net = 'wait';
   async function getState() {
     try {
@@ -91,7 +91,9 @@
   const shareTxt = () => { const p = cfg().prizePercent; return p >= 100 ? 'the whole pot' : p === 50 ? 'half the pot' : p + '% of the pot'; };
   const everyWords = () => { const m = everyMin(); return m === 1440 ? 'Every day' : m === 60 ? 'Every hour' : m > 60 && m % 60 === 0 ? 'Every ' + m / 60 + ' hours' : 'Every ' + m + ' minutes'; };
   const timesWords = () => { const m = everyMin(); return m === 30 ? ':00 and :30 UTC' : m === 60 ? 'the top of every hour (UTC)' : m === 1440 ? 'midnight UTC' : 'every ' + (m % 60 ? m + ' minutes' : m / 60 + ' hours') + ' from midnight UTC'; };
-  const nextAt = () => Math.floor(Date.now() / everyMs()) * everyMs() + everyMs();
+  // draws come every interval from midnight UTC, or from the last reset in the panel
+  const slotStart = (t) => { const a = cfg().startAt > 0 && cfg().startAt <= t ? cfg().startAt : 0, e = everyMs(); return a + Math.floor((t - a) / e) * e; };
+  const nextAt = () => slotStart(Date.now()) + everyMs();
   const mult = (h, r) => Pick.multiplier(h.amount, h.tickets, r);
   const holderLine = (h, total, r) => short(h.owner) + '   ' + compact(tok(h.amount)) + ' tokens   ' + mult(h, r).toFixed(1) + '×   ' + (Number((h.tickets * 100000n) / total) / 1000).toFixed(2) + '%';
   // the odds rule in force now: square root of tokens (unless set to linear), times the hold bonus
@@ -457,7 +459,7 @@
 
   let lastSlot = 0, burstTimer = null;
   function tick() {
-    const now = Date.now(), ev = everyMs(), start = Math.floor(now / ev) * ev, left = Math.max(0, Math.ceil((start + ev - now) / 1000)), on = live();
+    const now = Date.now(), ev = everyMs(), start = slotStart(now), left = Math.max(0, Math.ceil((start + ev - now) / 1000)), on = live();
     const txt = left >= 3600 ? pad(Math.floor(left / 3600)) + ':' + pad(Math.floor(left / 60) % 60) : pad(Math.floor(left / 60)) + ':' + pad(left % 60);
     const off = !S && net === 'down', wait = net === 'wait', f = on ? (now - start) / ev : 0, clock = byId('clock'), pc = byId('pClock');
     const word = wait ? '--:--' : off ? 'Offline' : 'At launch';
@@ -632,152 +634,104 @@
     return { update };
   }
 
-  // ---- how a draw works: five steps, and one drawing that changes with them. With a real draw it
-  // shows that draw's list, fingerprint, round, ticket and prize.
-  const NOHOW = { setData() {}, values() {}, stop() {} };
-  function makeHow() {
-    const cv = byId('howCv'), lis = $$('#howSteps li'), g = cv.getContext('2d'), DUR = 3800;
-    let W = 0, H = 0, dpr = 1, step = 0, t0 = 0, seen = false, running = false, dead = false, autoAt = 0, pausedUntil = 0, data = null;
-    const SYN = (() => {
-      let s = 11;
-      const r = () => (s = (s * 16807) % 2147483647) / 2147483647, bars = [];
-      for (let i = 0; i < 56; i++) bars.push(0.1 + 0.9 * Math.pow(r(), 2.3));
-      return { bars, win: 33 };
-    })();
-    function setData(d, h, full) {
-      if (!d || !h) { data = null; return draw(performance.now()); }
-      const hs = h.holders, n = hs.length, k = Math.max(1, Math.ceil(n / 96)), bars = [], w = d.winners[0];
-      let mx = 1n;
-      for (const x of hs) if (x.tickets > mx) mx = x.tickets;
-      for (let i = 0; i < n; i += k) {
-        let m = 0n;
-        for (let j = i; j < Math.min(n, i + k); j++) if (hs[j].tickets > m) m = hs[j].tickets;
-        bars.push(0.05 + 0.95 * Math.sqrt(Number((m * 10000n) / mx) / 10000));
-      }
-      const wi = Math.max(0, hs.findIndex((x) => x.owner === w.owner));
-      data = { bars, win: Math.floor(wi / k), hash: d.snapshotHash, rand: full && full.randomness, round: d.round, prize: d.prizeLamports, paid: w.paid, total: h.total, ticket: w.ticket != null ? BigInt(w.ticket) : null, holders: n };
-      draw(performance.now());
+  // ---- how it picks: the last real draw worked out line by line, the same sums the server and the
+  // Verify page do (the seed is worked out again right here). Before the first draw, the same lines
+  // as formulas, with no numbers in them.
+  const NOTERM = { setData() {}, stop() {} };
+  function makeTerm() {
+    const box = byId('term'), body = byId('termBody'), title = byId('termTitle'), link = byId('termLink');
+    let dead = false, seen = false, typed = false, rows = null, timers = [];
+    const big = (n) => BigInt(n).toLocaleString('en-US');
+    const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const row = (k, v, n, cls, x) => ({ k, v, n, cls: cls || '', x: !!x });
+    function formulas() {
+      const m = compact(cfg().minHold), root = cfg().oddsScale === 'linear' ? '' : '√';
+      return [
+        row('', '# the next draw, when the timer reaches 0', '', 'c'),
+        row('list', 'every wallet holding ' + m + '+', 'each with ' + root + 'tokens × hold bonus tickets'),
+        row('sha256', 'sha256(list)', 'published right away, before any randomness exists'),
+        row('round', 'drand quicknet, 10 rounds on', '30 seconds later: it doesn’t exist yet'),
+        row('random', 'that round’s randomness', 'nobody can choose it or see it early'),
+        row('seed', 'sha256(sha256 | round | random | 0)', 'one 256-bit number'),
+        row('ticket', 'seed mod (all tickets)', 'every ticket equally likely'),
+        row('winner', 'the wallet holding that ticket', '', 'g'),
+      ];
     }
-    function values(d, h) {
-      const v = (i, html) => setHtml(byId('hv' + i), html);
-      if (!d) {
-        const w = live() ? 'Fills in after the first draw.' : 'Fills in with each real draw after launch.';
-        for (let i = 0; i < 5; i++) v(i, i ? '' : w);
-        return;
+    async function worked(d, h, full) {
+      const f = full || d, w = f.winners && f.winners[0];
+      if (!w || !f.snapshotHash || f.round == null || !f.randomness) return null;
+      const total = BigInt(w.of), seed = await Pick.sha256Hex(f.snapshotHash + '|' + f.round + '|' + f.randomness + '|0');
+      const ticket = BigInt('0x' + seed) % total, n = f.holders != null ? f.holders : d.holders;
+      let range = '';
+      if (h && h.holders.length) {   // whose tickets those are: count through the list in order
+        let lo = 0n;
+        for (const x of h.holders) { if (x.owner === w.owner) break; lo += x.tickets; }
+        const hi = lo + BigInt(w.tickets) - 1n;
+        if (ticket >= lo && ticket <= hi) range = 'holds tickets ' + big(lo) + ' to ' + big(hi) + ', ';
       }
-      const w = d.winners[0];
-      v(0, cap1(ago(at(d))) + ': ' + fmt(d.holders) + ' holders' + (h ? ', ' + compact(tok(h.total)) + ' tickets' : ''));
-      v(1, 'sha256 ' + esc(String(d.snapshotHash).slice(0, 20)) + '…');
-      v(2, d.round != null ? 'drand round ' + fmt(d.round) : 'waiting for the round');
-      v(3, (w.ticket != null && w.of ? 'ticket ' + compact(tok(w.ticket)) + ' of ' + compact(tok(w.of)) + ', ' : '') + esc(short(w.owner)));
-      v(4, w.paid ? sol(w.paid.lamports) + ' SOL, <a href="https://solscan.io/tx/' + encodeURIComponent(w.paid.sig) + '" target="_blank" rel="noopener">transaction</a>' : (d.prizeLamports ? sol(d.prizeLamports) + ' SOL, ' : '') + 'payout pending');
+      const pct = Number((BigInt(w.tickets) * 1000000n) / total) / 10000;
+      const out = [
+        row('', '# draw ' + f.id + ', sealed ' + clock(f.committedAt || at(d)), '', 'c'),
+        row('list', fmt(n) + ' wallets, ' + big(total) + ' tickets', 'tickets counted to ' + (f.decimals != null ? f.decimals : 6) + ' decimals'),
+        row('sha256', f.snapshotHash, 'of the list, published ' + clock(f.committedAt || at(d)) + ', before any randomness', '', true),
+        row('round', 'drand quicknet #' + fmt(f.round), (f.lead || 10) + ' rounds after the seal: it didn’t exist yet'),
+        row('random', f.randomness, f.randomnessAt ? 'published by drand at ' + clock(f.randomnessAt) : 'published by drand', '', true),
+        row('seed', seed, '= sha256(sha256 | round | random | 0)', '', true),
+        row('ticket', 'seed mod ' + big(total) + ' = ' + big(ticket), 'every ticket equally likely', 'g'),
+        row('winner', w.owner, range + (pct < 0.01 ? '<0.01' : +pct.toFixed(2)) + '% of the tickets' + ((f.winners || []).length > 1 ? ', the first of ' + f.winners.length + ' winners' : ''), 'g'),
+      ];
+      if (ticket !== BigInt(w.ticket)) out.push(row('', '# this doesn’t match the record: check it on Verify', '', 'c'));
+      return out;
     }
-    function size() {
+    function paint(animate) {
+      timers.forEach(clearTimeout); timers = [];
+      body.textContent = '';
+      box.classList.toggle('typing', animate);
+      const els = rows.map((r) => {
+        const el = document.createElement('div');
+        el.className = 'tl' + (r.cls ? ' ' + r.cls : '');
+        el.setAttribute('role', 'listitem');
+        if (r.k) { const k = document.createElement('span'); k.className = 'tk'; k.textContent = r.k; el.appendChild(k); }
+        const v = document.createElement('span'); v.className = 'tv'; v.textContent = r.v; el.appendChild(v);
+        if (r.n) { const n = document.createElement('span'); n.className = 'tn'; n.textContent = r.n; el.appendChild(n); }
+        body.appendChild(el);
+        return { el, v, r };
+      });
+      const caret = document.createElement('span'); caret.className = 'caret'; caret.setAttribute('aria-hidden', 'true');
+      if (!animate) { body.appendChild(caret); return; }
+      els.forEach((e, i) => timers.push(setTimeout(() => {
+        if (dead) return;
+        e.el.classList.add('on');
+        if (e.r.x) scramble(e.v, e.r.v, 520);
+        if (i === els.length - 1) body.appendChild(caret);
+      }, 180 + i * 170)));
+    }
+    function scramble(el, txt, ms) {   // hex values settle into place, left to right
+      const t0 = performance.now(), hex = '0123456789abcdef';
+      const step = (t) => {
+        if (dead) return;
+        const p = Math.min(1, (t - t0) / ms), n = Math.floor(p * txt.length);
+        let out = txt.slice(0, n);
+        for (let i = n; i < txt.length; i++) out += /[0-9a-f]/.test(txt[i]) ? hex[(Math.random() * 16) | 0] : txt[i];
+        el.textContent = out;
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    async function setData(d, h, full) {
+      const r = d ? await worked(d, h, full).catch(() => null) : null;
       if (dead) return;
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      W = cv.clientWidth; H = cv.clientHeight;
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      draw(performance.now());
+      rows = r || formulas();
+      setText(title, r ? 'The last draw, worked out' : 'How the next draw will be worked out');
+      if (link) { link.hidden = !r; if (r) link.href = '/verify#' + encodeURIComponent(d.id); }
+      if (seen && !typed && !still) { typed = true; paint(true); } else paint(false);
     }
-    function go(i, user) {
-      step = (i + 5) % 5; t0 = performance.now(); autoAt = t0 + DUR;
-      if (user) pausedUntil = t0 + 12000;
-      lis.forEach((li, j) => { li.classList.toggle('on', j === step); li.classList.toggle('auto', j === step && !still && !user); });
-      kick();
-    }
-    function kick() { if (dead) return; if (still) return draw(performance.now() + 5000); if (!running && seen) { running = true; requestAnimationFrame(frame); } }
-    function frame(t) {
-      if (dead) { running = false; return; }
-      if (t >= autoAt && t >= pausedUntil) go(step + 1, false);
-      draw(t);
-      if (seen && !document.hidden) requestAnimationFrame(frame);
-      else running = false;
-    }
-    const lab = (txt, y, col) => { g.font = '13.5px ' + F.sans; g.fillStyle = col || C.haze; g.textAlign = 'center'; g.fillText(txt, W / 2, y); };
-    function bracket(x, base, h, q, dir) {
-      const y1 = base + 12, y0 = base - h - 12, yq = y1 - (y1 - y0) * q;
-      g.strokeStyle = 'rgba(188,169,255,.85)'; g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(x + dir * 8, y1); g.lineTo(x, y1); g.lineTo(x, yq); if (q >= 1) g.lineTo(x + dir * 8, y0); g.stroke();
-    }
-    function draw(t) {
-      if (!W || !H) return;
-      const D = data || SYN, p = clamp((t - t0) / 1300, 0, 1), e = ease(p), n = D.bars.length;
-      const x0 = W * 0.1, x1 = W * 0.9, base = H * 0.7, maxH = H * 0.42, bw = (x1 - x0) / n, wid = Math.max(1, bw * 0.6), bx = (i) => x0 + bw * (i + 0.5);
-      const ly = H * 0.86, mono = Math.round(clamp(W / 38, 11, 15));
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, W, H);
-      g.fillStyle = 'rgba(226,218,255,.14)'; g.fillRect(x0 - 16, base, x1 - x0 + 32, 1);
-      if (step === 0) {   // Seal: the list rises, then closes
-        for (let i = 0; i < n; i++) {
-          const h = maxH * D.bars[i] * ease(clamp(p * 1.5 - (i / n) * 0.5, 0, 1));
-          g.fillStyle = 'rgba(206,192,255,.78)'; g.fillRect(bx(i) - wid / 2, base - h, wid, h);
-        }
-        const q = ease(clamp((p - 0.5) / 0.5, 0, 1));
-        if (q > 0) { bracket(x0 - 16, base, maxH, q, 1); bracket(x1 + 16, base, maxH, q, -1); }
-        lab(D.holders ? fmt(D.holders) + ' holders, sealed with their tickets' : 'every holder, sealed with their tickets', ly);
-      } else if (step === 1) {   // Fingerprint: the list folds into its hash
-        for (let i = 0; i < n; i++) {
-          const h = maxH * D.bars[i] * (1 - e), x = bx(i) + (W / 2 - bx(i)) * e * 0.9;
-          g.fillStyle = 'rgba(206,192,255,' + (0.78 * (1 - e) + 0.08) + ')'; g.fillRect(x - wid / 2, base - h, wid, Math.max(1, h));
-        }
-        const q = clamp((p - 0.25) / 0.75, 0, 1);
-        g.textAlign = 'center'; g.fillStyle = C.silver;
-        if (D.hash) {
-          const sh = D.hash.slice(0, Math.round(64 * q));
-          g.font = mono + 'px ' + F.mono;
-          g.fillText(sh.slice(0, 32), W / 2, H * 0.4); g.fillText(sh.slice(32), W / 2, H * 0.4 + mono * 1.6);
-        } else { g.globalAlpha = q; g.font = Math.round(mono * 1.5) + 'px ' + F.mono; g.fillText('SHA-256(list)', W / 2, H * 0.44); g.globalAlpha = 1; }
-        lab(D.hash ? 'the fingerprint, public from the lock' : 'published before any randomness exists', ly);
-      } else if (step === 2) {   // Roll: a public beacon gives one number
-        if (D.hash) { g.globalAlpha = 1 - 0.5 * e; g.font = Math.round(mono * 0.9) + 'px ' + F.mono; g.fillStyle = C.haze; g.textAlign = 'center'; g.fillText(D.hash.slice(0, 12) + '…' + D.hash.slice(-6), W / 2, H * 0.4 - H * 0.26 * e); g.globalAlpha = 1; }
-        const cx = W / 2, cy = H * 0.47, r0 = Math.min(W, H) * 0.06;
-        for (let j = 0; j < 3; j++) {
-          const a = (t / 1700 + j / 3) % 1;
-          g.strokeStyle = 'rgba(188,169,255,' + (1 - a) * 0.55 * e + ')'; g.lineWidth = 1;
-          g.beginPath(); g.arc(cx, cy, r0 + a * r0 * 3.2, 0, 2 * Math.PI); g.stroke();
-        }
-        g.fillStyle = 'rgba(142,108,255,' + 0.95 * e + ')'; g.beginPath(); g.arc(cx, cy, r0 * 0.55, 0, 2 * Math.PI); g.fill();
-        const locked = p >= 0.9;
-        let s = '';
-        if (locked) s = D.rand ? D.rand.slice(0, 24) + '…' : 'one random number';
-        else { let z = Math.imul(Math.floor(t / 90) | 0, 2654435761) | 1; for (let i = 0; i < 24; i++) { z ^= z << 13; z ^= z >>> 17; z ^= z << 5; s += '0123456789abcdef'[z & 15]; } }
-        g.font = locked && !D.rand ? 'italic ' + Math.round(mono * 1.4) + 'px ' + F.serif : mono + 'px ' + F.mono;
-        g.fillStyle = locked ? C.silver : 'rgba(188,169,255,.55)'; g.textAlign = 'center';
-        g.fillText(s, cx, cy + r0 * 4.6);
-        lab(D.round ? 'drand round ' + fmt(D.round) : 'drand, thirty seconds after the lock', ly);
-      } else if (step === 3) {   // Collapse: the roll points at one ticket
-        const fin = ease(clamp(p / 0.3, 0, 1)), q = clamp((p - 0.12) / 0.78, 0, 1), wx = bx(D.win), back = x0 + (x1 - x0) * 0.22;
-        const nx = q < 0.4 ? x0 + (x1 - x0) * ease(q / 0.4) : q < 0.7 ? x1 + (back - x1) * ease((q - 0.4) / 0.3) : back + (wx - back) * ease((q - 0.7) / 0.3), done = q >= 1;
-        for (let i = 0; i < n; i++) {
-          const h = maxH * D.bars[i], win = done && i === D.win;
-          g.fillStyle = win ? C.gold : 'rgba(206,192,255,' + (done ? 0.16 : 0.5) * fin + ')';
-          if (win) { g.shadowColor = C.gold; g.shadowBlur = 18; }
-          g.fillRect(bx(i) - Math.max(wid, win ? 3 : 0) / 2, base - h, Math.max(wid, win ? 3 : 0), h);
-          g.shadowBlur = 0;
-        }
-        if (fin > 0.4) { g.fillStyle = C.gold; g.fillRect(nx - 0.5, base - maxH - 30, 1, maxH + 40); g.beginPath(); g.arc(nx, base - maxH - 30, 3.5, 0, 2 * Math.PI); g.fill(); }
-        lab(D.ticket != null && D.total ? 'ticket ' + compact(tok(D.ticket)) + ' of ' + compact(tok(D.total)) : 'one ticket, each as likely as any other', ly, done ? C.silver : C.haze);
-      } else {   // Pay: the pot goes to that line
-        const wx = bx(D.win), hw = maxH * D.bars[D.win], top = base - hw - (base - hw - H * 0.24) * e, ww = Math.max(wid, 3);
-        for (let i = 0; i < n; i++) { if (i === D.win) continue; const h = maxH * D.bars[i]; g.fillStyle = 'rgba(206,192,255,' + 0.16 * (1 - 0.5 * e) + ')'; g.fillRect(bx(i) - wid / 2, base - h, wid, h); }
-        const gr = g.createLinearGradient(0, top, 0, base);
-        gr.addColorStop(0, 'rgba(243,197,110,.15)'); gr.addColorStop(1, C.gold);
-        g.shadowColor = C.gold; g.shadowBlur = 22; g.fillStyle = gr; g.fillRect(wx - ww / 2, top, ww, base - top); g.shadowBlur = 0;
-        g.globalAlpha = clamp((p - 0.35) / 0.4, 0, 1);
-        g.font = Math.round(clamp(W * 0.075, 26, 46)) + 'px ' + F.serif; g.fillStyle = C.gold; g.textAlign = 'center';
-        g.fillText(D.prize ? '+' + sol(D.prize) + ' SOL' : cap1(shareTxt()), clamp(wx, W * 0.28, W * 0.72), H * 0.17);
-        g.globalAlpha = 1;
-        lab(D.paid ? 'paid on Solana, ' + short(D.paid.sig) : 'to that one wallet, on Solana', ly);
-      }
-    }
-    lis.forEach((li, i) => li.querySelector('button').addEventListener('click', () => go(i, true)));
-    const ro = new ResizeObserver(size);
-    ro.observe(cv);
-    const io = new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (seen) go(step, false); }, { threshold: 0.25 });
-    io.observe(cv);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!dead) draw(performance.now()); });
-    go(0, false);
-    return { setData, values, stop() { dead = true; ro.disconnect(); io.disconnect(); } };
+    const io = new IntersectionObserver((es) => {
+      seen = es[0].isIntersecting;
+      if (seen && rows && !typed && !still) { typed = true; paint(true); }
+    }, { threshold: 0.35 });
+    io.observe(box);
+    return { setData, stop() { dead = true; timers.forEach(clearTimeout); io.disconnect(); } };
   }
 
   // ---- observations: the last collapse with its spectrum, then the log
@@ -858,16 +812,15 @@
     if (!still && needleIo) needleIo.observe(byId('tape'));
   }
   let howKey = '';
-  async function renderHow() {   // the five steps, with the last real draw's numbers
-    if (!byId('howCv') || net === 'wait') return;
-    const d = lastReal(), key = d ? d.id + d.status : 'none', h0 = how;
+  async function renderHow() {   // the last real draw, worked out line by line
+    if (!byId('termBody') || net === 'wait') return;
+    const d = lastReal(), key = d ? d.id + d.status : 'none', t0 = term;
     if (key === howKey) return;
     howKey = key;
-    if (!d) { how.setData(null); how.values(null); return; }
-    how.values(d, null);
+    if (!d) { term.setData(null); return; }
     const [h, full] = await Promise.all([holdersOf(d.id), fullDraw(d.id)]);
-    if (howKey !== key || how !== h0) return;
-    how.setData(d, h, full); how.values(d, h);
+    if (howKey !== key || term !== t0) return;
+    term.setData(d, h, full);
   }
   function paintTape() { const cv = byId('tapeCv'); if (cv && tape) cum = paintStrip(cv, tape.h, tape.owner, hoverIx); }
   function bindTape() {
@@ -1005,6 +958,7 @@
     $$('[data-times]').forEach((e) => setText(e, timesWords()));
     $$('[data-perday]').forEach((e) => setText(e, String(perDay())));
     $$('[data-max]').forEach((e) => setText(e, String(holdMax())));
+    $$('[data-root]').forEach((e) => setText(e, c.oddsScale === 'linear' ? '' : '√'));
     $$('[data-share-cap]').forEach((e) => setText(e, cap1(shareTxt())));
     $$('[data-sell]').forEach((e) => setText(e, sellWords(c.sellRule)));
     setText(byId('sellHint'), sellWords(c.sellRule));
@@ -1187,7 +1141,7 @@
   const hashId = () => decodeURIComponent(location.hash.slice(1)).replace(/^check-?/, '');
 
   // ---- each page's parts start when the page is shown and stop when another one replaces it
-  let plate = NOWAVE, odds = NOODDS, how = NOHOW, hp = NOHP, cleanups = [], wm = NOFX, heads = [];
+  let plate = NOWAVE, odds = NOODDS, term = NOTERM, hp = NOHP, cleanups = [], wm = NOFX, heads = [];
   const later = (f) => cleanups.push(f);
   function feedWave() {   // the hero's wave is the newest sealed list, or before the first one, the live list
     const newest = drawsList()[0], p = plate;
@@ -1208,7 +1162,7 @@
     marqHtml = ''; howKey = ''; tape = null; hoverIx = -1; cum = [];
     plate = byId('wave') ? makeWave() : NOWAVE;
     odds = byId('oddsIn') ? makeOdds() : NOODDS;
-    how = byId('howCv') ? makeHow() : NOHOW;
+    term = byId('termBody') ? makeTerm() : NOTERM;
     hp = byId('hList') ? makeHolders() : NOHP;
     // the wordmark and each page's heading come in as points collapsing into the letters
     wm = byId('h1') ? FX.condense(byId('h1'), { kind: 'word', quick: !first }) : NOFX;
@@ -1242,9 +1196,9 @@
   }
   function unmount() {
     for (const f of cleanups.splice(0)) { try { f(); } catch (_) { /* already gone */ } }
-    plate.stop(); how.stop(); hp.stop(); wm.destroy();
+    plate.stop(); term.stop(); hp.stop(); wm.destroy();
     heads.forEach((h) => h.destroy());
-    plate = NOWAVE; odds = NOODDS; how = NOHOW; hp = NOHP; wm = NOFX; heads = [];
+    plate = NOWAVE; odds = NOODDS; term = NOTERM; hp = NOHP; wm = NOFX; heads = [];
     checkRun++;
   }
 

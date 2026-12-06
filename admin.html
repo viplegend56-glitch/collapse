@@ -144,7 +144,7 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
       <div id="draws"></div>
       <div class="tw">
         <h3>Start over</h3>
-        <p>Clears every draw for this CA from the site and from this panel, and everyone’s hold time starts again from 1×. Use it when you’re done testing.</p>
+        <p>Clears every draw for this CA from the site and from this panel, restarts the timer (the next draw is a full interval from now) and starts everyone’s hold time again from 1×. Use it when you’re done testing.</p>
         <div class="row"><button class="btn ghost" type="button" id="rBtn">Reset the draws</button></div>
         <p class="msg" id="rMsg" aria-live="polite"></p>
       </div>
@@ -356,9 +356,13 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     document.querySelectorAll('.cd').forEach((e) => { e.textContent = t; });
   }, 1000);
   $('#rBtn').onclick = async () => {
-    if (!confirm('Reset the draws? Every draw for this CA disappears from the site and the panel, and hold times start over. This can’t be undone.')) return;
+    if (!confirm('Reset the draws? Every draw for this CA disappears from the site and the panel, the timer restarts and hold times start over. This can’t be undone.')) return;
     say($('#rMsg'), 'Resetting…');
-    try { const j = await api({ action: 'reset' }); say($('#rMsg'), 'Done: ' + j.removed + ' draws cleared.', 'ok'); refresh(); loadHolders(); }
+    try {
+      const j = await api({ action: 'reset' });
+      say($('#rMsg'), 'Done: ' + j.removed + ' draws cleared. The timer restarted: the next draw is at ' + new Date(j.nextDrawAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.', 'ok');
+      refresh(); loadHolders();
+    }
     catch (er) { say($('#rMsg'), er.message, 'bad'); }
   };
 

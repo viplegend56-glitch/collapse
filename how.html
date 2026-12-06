@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>How it works | Collapse</title>
-<meta name="description" content="How a Collapse draw works: the list is sealed, fingerprinted, rolled by drand, collapsed to one ticket, and paid.">
+<meta name="description" content="How Collapse picks a winner at random: tickets, a sealed list, drand’s public randomness and SHA-256.">
 <meta name="theme-color" content="#0B0916">
 <meta name="api" content="https://collapse-virid.vercel.app">
 <meta property="og:type" content="website">
@@ -19,7 +19,7 @@
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="preload" href="/fonts/cl-display.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/cl-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/style.css?v=22">
+<link rel="stylesheet" href="/style.css?v=23">
 <script>try{if(localStorage.getItem('cl-motion')==='on')document.documentElement.classList.add('motion')}catch(e){}</script>
 </head>
 <body>
@@ -39,20 +39,17 @@
   <section class="sec" aria-labelledby="howH">
     <div class="wrap">
       <header class="sh"><span class="ket" aria-hidden="true">how</span><h1 id="howH">Nobody picks.<em>Not even us.</em></h1></header>
-      <div class="how in">
-        <figure class="how-fig">
-          <canvas id="howCv" role="img" aria-label="A measurement, step by step: the list is sealed, fingerprinted, a public random number arrives, one ticket is picked, the pot is paid."></canvas>
+      <div class="rx in">
+        <figure class="term" id="term">
+          <figcaption class="term-h"><span id="termTitle">The last draw, worked out</span><a id="termLink" href="/verify">Check it yourself</a></figcaption>
+          <div class="term-b" id="termBody" role="list" aria-label="The draw's numbers, line by line"></div>
         </figure>
-        <div>
-          <ol class="steps" id="howSteps">
-            <li data-step="0"><button type="button"><span class="n">1</span><span class="t">Seal</span><span class="d">When the timer runs out, every wallet holding <span data-min>200K</span>+ is written into a list with its tickets.</span><span class="v" id="hv0"></span></button></li>
-            <li data-step="1"><button type="button"><span class="n">2</span><span class="t">Fingerprint</span><span class="d">The list’s SHA-256 goes public before any randomness exists, so nobody can edit it afterwards.</span><span class="v" id="hv1"></span></button></li>
-            <li data-step="2"><button type="button"><span class="n">3</span><span class="t">Roll</span><span class="d">Thirty seconds later, drand’s public beacon gives a random number that nobody can choose or see early.</span><span class="v" id="hv2"></span></button></li>
-            <li data-step="3"><button type="button"><span class="n">4</span><span class="t">Collapse</span><span class="d">SHA-256 of the fingerprint and the roll lands on one ticket. Every ticket is equally likely.</span><span class="v" id="hv3"></span></button></li>
-            <li data-step="4"><button type="button"><span class="n">5</span><span class="t">Pay</span><span class="d"><span data-share-cap>The whole pot</span> goes to that wallet, and the transaction is linked here.</span><span class="v" id="hv4"></span></button></li>
-          </ol>
-          <p class="how-more"><a href="/verify">Re-run the last draw yourself</a></p>
-        </div>
+        <ol class="rx-l">
+          <li><h3>Tickets</h3><p>Every wallet holding <span data-min>200K</span>+ gets <code><span data-root>√</span>tokens × hold bonus</code> tickets. The bonus starts at 1× and goes up <span data-perday>1</span>× for each day held, to at most <span data-max>5</span>×. Your odds are your tickets divided by all the tickets.</p></li>
+          <li><h3>Seal</h3><p>When the timer hits 0, every wallet and its tickets go into one list, sorted by address, and the list’s SHA-256 hash is published. Change a single character and the hash changes, so nobody can edit the list afterwards.</p></li>
+          <li><h3>Roll</h3><p>The randomness is a round of drand, a public beacon run by the League of Entropy. Each round is signed jointly by independent operators, so nobody, us included, can choose it or see it early. The draw uses the round 30 seconds after the seal, which didn’t exist yet when the list was locked.</p></li>
+          <li><h3>Pick</h3><p>The list’s hash, the round and its randomness are hashed together into one 256-bit number, the seed. The seed mod the number of tickets gives the winning ticket, and counting through the list in order finds whose it is. Every ticket is equally likely, so your chance is exactly your share of the tickets.</p></li>
+        </ol>
       </div>
     </div>
   </section>
@@ -90,8 +87,8 @@
 </a>
 
 <!-- ?v= changes with each release, so a browser never pairs this page with an older cached script -->
-<script src="/pick.js?v=22"></script>
-<script src="/fx.js?v=22"></script>
-<script src="/app.js?v=22"></script>
+<script src="/pick.js?v=23"></script>
+<script src="/fx.js?v=23"></script>
+<script src="/app.js?v=23"></script>
 </body>
 </html>

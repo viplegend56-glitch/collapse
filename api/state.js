@@ -40,7 +40,7 @@ module.exports = async function handler(req, res) {
   ]);
   send(res, 200, {
     brand: c.brand, ticker: c.ticker, mint: c.mint || null, pot: c.pot || null, potLamports,
-    nextDrawAt: nextDrawAt(now, c.drawEveryMin), drawEveryMin: c.drawEveryMin, minHold: c.minHold, decimals: c.decimals,
+    nextDrawAt: nextDrawAt(now, c.drawEveryMin, c.startAt), startAt: c.startAt || 0, drawEveryMin: c.drawEveryMin, minHold: c.minHold, decimals: c.decimals,
     prizePercent: c.prizePercent, winners: c.winners, xUrl: c.xUrl || null, beacon: 'drand quicknet',
     ticker: d.saved && d.saved.MINT === c.mint && d.saved.TOKEN && d.saved.TOKEN.symbol ? d.saved.TOKEN.symbol : null,   // read from the chain when the CA was saved
     image: image || null,

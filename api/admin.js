@@ -12,6 +12,7 @@
 //   skip    { id, reason }      skip a draw that is still waiting for its round
 //   test    { winner, sol }     a test draw with the winner set by hand; the site marks it as a test
 //   queue   { winner, sol }     the same, but at the next scheduled draw; unqueue cancels it
+//   reset                       start over: every draw and hold time cleared, the timer restarted
 // Money is never moved from here: you pay winners yourself, from the pot wallet.
 const { send, cors } = require('../lib/http');
 const { deps } = require('../lib/deps');
@@ -42,7 +43,7 @@ async function status(d, req, env) {
     },
     checks: { helius: !!d.sol, potLamports, cronAt: cronAt ? Number(cronAt) : null, cronUrl: host && key ? 'https://' + host + '/api/cron?key=' + key : null },
     cfg: { drawEveryMin: c.drawEveryMin, minHold: c.minHold, prizePercent: c.prizePercent, reserveSol: c.reserveSol, winners: c.winners, sellRule: c.sellRule, holdPerDay: c.holdPerDay, holdMax: c.holdMax },
-    nextDrawAt: nextDrawAt(now, c.drawEveryMin), draws, queued: d.store.getNext ? await d.store.getNext().catch(() => null) : null,
+    nextDrawAt: nextDrawAt(now, c.drawEveryMin, c.startAt), draws, queued: d.store.getNext ? await d.store.getNext().catch(() => null) : null,
   };
 }
 
@@ -85,11 +86,14 @@ module.exports = async function handler(req, res) {
       if (sol && !(Number(sol) > 0)) return send(res, 400, { error: 'Give the prize in SOL, more than 0, or leave it empty.' });
       const e = D.eligible(d.cfg, (await d.sol.holders(d.cfg.mint)).holders);
       if (!e.list.some((h) => h.owner === w)) return send(res, 400, { error: 'That wallet isn’t in the draw right now: it needs ' + d.cfg.minHold.toLocaleString('en-US') + '+ of the coin, in a wallet that isn’t excluded.' });
-      await d.store.setNext({ winner: w, sol, at: nextDrawAt(now, d.cfg.drawEveryMin) });
-      return send(res, 200, { ok: true, at: nextDrawAt(now, d.cfg.drawEveryMin) });
+      await d.store.setNext({ winner: w, sol, at: nextDrawAt(now, d.cfg.drawEveryMin, d.cfg.startAt) });
+      return send(res, 200, { ok: true, at: nextDrawAt(now, d.cfg.drawEveryMin, d.cfg.startAt) });
     }
     if (b.action === 'unqueue') { await d.store.clearNext(); return send(res, 200, { ok: true }); }
-    if (b.action === 'reset') return send(res, 200, { ok: true, removed: await d.store.wipe() });
+    if (b.action === 'reset') {   // every draw, list, waiting test winner, cached list and hold time goes, and the clock starts over
+      const removed = await d.store.wipe(), start = await S.restartClock(d.cmd, now);
+      return send(res, 200, { ok: true, removed, nextDrawAt: nextDrawAt(now, d.cfg.drawEveryMin, start) });
+    }
     send(res, 400, { error: 'unknown action' });
   } catch (e) {
     send(res, e.code && e.code !== 'rpc_error' && e.code !== 'store_error' ? 400 : 502, { error: String(e.message || e) });

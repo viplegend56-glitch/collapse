@@ -175,3 +175,20 @@ test('changing the sell rule sets aside hold times read under the old one, so th
   assert.deepEqual(await seen({}), [A].sort(), 'the default rule (part) keeps only records read under it');
   assert.deepEqual(await seen({ SELL_RULE: 'half' }), [B, C].sort());
 });
+
+test('after a reset, hold time counts from the reset, whatever the history says', () => {
+  const a = 1000n * U, R = T0 + 3 * DAY;
+  const hist = { complete: true, events: [{ sig: 'b', slot: 10, t: T0, d: a }] };
+  const rec = Age.fold(null, hist, a, R + DAY, RULE, EVERY, R);
+  assert.equal(rec.z, R, 'the record notes the reset it counted from');
+  assert.equal(days(Age.project(rec, a, R + DAY, RULE, EVERY, R), a), 1, 'held 4 days, but 1 since the reset');
+  assert.equal(days(Age.project(Age.fold(null, hist, a, R + DAY, RULE, EVERY), a, R + DAY, RULE, EVERY), a), 4, 'without a reset: all 4');
+});
+
+test('hold times read before a reset are set aside and read again', async () => {
+  const redis = fakeRedis(), key = require('../lib/store').keys(MINT).age, A = wallet(), B = wallet(), R = T0 + DAY;
+  await redis('HSET', key, A, JSON.stringify({ t: T0, a: '1', w: '0', r: 'part', z: R }));
+  await redis('HSET', key, B, JSON.stringify({ t: T0, a: '1', w: '0', r: 'part' }));
+  const m = await Age.load({ cmd: redis, cfg: config({ MINT, START_AT: String(R) }) });
+  assert.deepEqual([...m.keys()], [A]);
+});

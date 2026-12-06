@@ -73,6 +73,11 @@ page collapses onto it and you can try the payout. The site marks it "Test, set 
 (home, Draws, Verify), never as a real draw, and it never counts for anyone's hold time. Real draws
 can't be set by hand.
 
+**Start over.** When you're done testing, "Reset the draws" in the panel clears every draw for the CA,
+restarts the timer (the next draw is a full interval after the reset, then every interval from there)
+and starts everyone's hold time again from the reset, even though hold time is otherwise read from the
+chain's history.
+
 The panel's settings take the place of these Vercel variables, which still work if you'd rather use
 them (the panel's value wins when both are set):
 
@@ -92,7 +97,7 @@ These have defaults and are only set in Vercel:
 | `PRIZE_PERCENT` | Share of the pot paid each draw. Default 100: the whole pot, minus `RESERVE_SOL` kept for transaction fees. |
 | `RESERVE_SOL` | Kept in the pot wallet for fees. Default 0.02. |
 | `WINNERS` | Winners per draw, 1 to 10. Default 1. |
-| `DRAW_EVERY_MIN` | Minutes between draws: 5, 10, 15, 20, 30, 60 and so on (must divide a day). Default 30. |
+| `DRAW_EVERY_MIN` | Minutes between draws: 5, 10, 15, 20, 30, 60 and so on (must divide a day). Default 30. Draws run on the clock from midnight UTC, or from the panel's last reset. |
 | `SNAPSHOT_DAYS` | Days each holder list is kept. Default 14; 0 keeps them forever (more storage). |
 | `HISTORY_RPS` | Helius calls a second spent reading holders' history for hold times. Default 5 (the free plan allows 10). |
 | `HOLD_PER_DAY` | Bonus each token earns per day held. Default 1 (+1× a day). |

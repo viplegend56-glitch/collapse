@@ -296,3 +296,27 @@ test('reset clears this coin’s record and nothing else', async () => {
   const d = await D.commit(s.deps, T + 60 * 60000 + 4000, '2026-12-04-2100', T + 60 * 60000);
   assert.equal(d.prev, null, 'hold times start over');
 });
+
+test('a reset restarts the clock: the first draw is a full interval later, then every interval', async () => {
+  const { dueDraw, nextDrawAt } = require('../lib/config');
+  const R = T + 7 * 60000;   // reset at 20:07
+  assert.equal(nextDrawAt(R + 5000, 30, R), R + 30 * 60000, 'the next draw is 20:37, not 20:30');
+  assert.deepEqual(dueDraw(R + 31 * 60000, 30, R), { id: '2026-12-04-2037', at: R + 30 * 60000 });
+  assert.deepEqual(dueDraw(R + 61 * 60000, 30, R), { id: '2026-12-04-2107', at: R + 60 * 60000 });
+  assert.equal(nextDrawAt(T + 1000, 30, 0), T + 30 * 60000, 'without a reset: from midnight UTC, as before');
+  assert.equal(config({ START_AT: String(R) }).startAt, R);
+  const s = setup({ env: { START_AT: String(R) } });
+  assert.equal((await D.advance(s.deps, R + 20000)).committed, null, 'the moment of the reset is no draw');
+  assert.equal((await D.advance(s.deps, T + 30 * 60000 + 20000)).committed, null, 'nor is the old 20:30');
+  const d = (await D.advance(s.deps, R + 30 * 60000 + 20000)).committed;
+  assert.equal(d.id, '2026-12-04-2037');
+  assert.equal(d.scheduledAt, R + 30 * 60000);
+});
+
+test('a server with settings from before a reset still doesn’t seal the slot the reset cleared', async () => {
+  const s = setup(), redis = fakeRedis(), R = T + 7 * 60000;
+  await redis('SET', 'cl:settings', JSON.stringify({ START_AT: String(R) }));   // the reset, saved
+  s.deps.cmd = redis;                                                            // but cfg.startAt is still 0 here
+  assert.equal((await D.advance(s.deps, R + 30000)).committed, null, 'the 20:00 slot stays cleared');
+  require('../lib/settings')._reset();
+});

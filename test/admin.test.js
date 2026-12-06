@@ -134,3 +134,15 @@ test('the coin\'s picture: read with the CA, filled in once for a CA saved befor
     assert.equal(await S.tokenImage(r, counting, 'Other111111111111111111111111111111111pump'), '', 'another coin: nothing');
   } finally { global.fetch = realFetch; }
 });
+
+test('the panel’s reset clears the draws and restarts the timer', async () => {
+  S._reset();
+  const r = fakeRedis(), now = Date.UTC(2026, 11, 5, 20, 7, 31);
+  const at = await S.restartClock(r, now);
+  assert.equal(at, Date.UTC(2026, 11, 5, 20, 7, 0), 'to the minute');
+  const saved = JSON.parse(await r('GET', 'cl:settings'));
+  assert.equal(saved.START_AT, String(at));
+  const cfg = config(S.merged({ MINT }, saved));
+  assert.equal(cfg.startAt, at, 'every route sees the new start');
+  assert.equal(require('../lib/config').nextDrawAt(now, cfg.drawEveryMin, cfg.startAt), at + 30 * 60000);
+});
