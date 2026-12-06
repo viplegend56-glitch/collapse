@@ -42,7 +42,7 @@ async function status(d, req, env) {
       exclude: c.exclude.join('\n'), xUrl: c.xUrl || '',
     },
     checks: { helius: !!d.sol, potLamports, cronAt: cronAt ? Number(cronAt) : null, cronUrl: host && key ? 'https://' + host + '/api/cron?key=' + key : null },
-    cfg: { drawEveryMin: c.drawEveryMin, minHold: c.minHold, prizePercent: c.prizePercent, reserveSol: c.reserveSol, winners: c.winners, sellRule: c.sellRule, holdPerDay: c.holdPerDay, holdMax: c.holdMax },
+    cfg: { drawEveryMin: c.drawEveryMin, startAt: c.startAt || 0, minHold: c.minHold, prizePercent: c.prizePercent, reserveSol: c.reserveSol, winners: c.winners, sellRule: c.sellRule, holdPerDay: c.holdPerDay, holdMax: c.holdMax },
     nextDrawAt: nextDrawAt(now, c.drawEveryMin, c.startAt), draws, queued: d.store.getNext ? await d.store.getNext().catch(() => null) : null,
   };
 }

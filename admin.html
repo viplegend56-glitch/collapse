@@ -348,10 +348,11 @@ textarea.field{height:auto;min-height:96px;padding:14px 18px;resize:vertical;lin
     try { const j = await api({ action: 'queue', winner: w, sol: $('#tSol').value }); say(m, 'Done. The next draw goes to ' + w.slice(0, 4) + '…' + w.slice(-4) + '.', 'ok'); $('#tWin').value = ''; drawHolders(); refresh(); }
     catch (er) { say(m, er.message, 'bad'); }
   };
-  // ---- the live countdown to the next draw
+  // ---- the live countdown to the next draw: every interval from midnight UTC, or from the last reset
   setInterval(() => {
     if (!S) return;
-    const ev = (S.cfg.drawEveryMin || 30) * 60000, left = Math.max(0, Math.ceil((Math.ceil(Date.now() / ev) * ev - Date.now()) / 1000));
+    const ev = (S.cfg.drawEveryMin || 30) * 60000, now = Date.now(), a = S.cfg.startAt > 0 && S.cfg.startAt <= now ? S.cfg.startAt : 0;
+    const left = Math.max(0, Math.ceil((a + (Math.floor((now - a) / ev) + 1) * ev - now) / 1000));
     const t = (left >= 3600 ? pad(Math.floor(left / 3600)) + ':' : '') + pad(Math.floor(left / 60) % 60) + ':' + pad(left % 60);
     document.querySelectorAll('.cd').forEach((e) => { e.textContent = t; });
   }, 1000);
